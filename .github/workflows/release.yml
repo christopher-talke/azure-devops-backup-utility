@@ -37,6 +37,9 @@ jobs:
           python -m build --wheel --no-isolation
           python tools/sbom.py build dist
           python tools/sbom.py embed dist/*.whl dist/ado-backup-"${GITHUB_REF_NAME#v}".cdx.json
+          python tools/sbom.py verify dist/*.whl
+          pip install --no-deps dist/*.whl
+          ado-backup --help > /dev/null
           (cd dist && sha256sum -- * > SHA256SUMS)
       - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
         with:

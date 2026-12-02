@@ -325,6 +325,35 @@ class TestApi(Dash):
         with self.assertLogs(level="ERROR"):
             self.assertEqual(self.get("get_log", stamp)[0], 502)
 
+    def test_log_stays_inside_its_backup(self):
+        import azure.functions as func
+        import api.function_app as f
+        files = {**self.files(29), **self.files(30), "secret/log.jsonl": b"private", "other.com/x/_indexes/log.jsonl": b"private"}
+        for day in (29, 30):
+            files[f"dev.azure.com/o/202611{day}T020000Z/_indexes/log.jsonl"] = b'{"level":"INFO","message":"day %d"}\n' % day
+        self.store(files)
+
+        def ask(host, org, stamp, **params):
+            req = func.HttpRequest("GET", "/", params=params, body=b"", route_params={"host": host, "org": org, "stamp": stamp})
+            with patch.dict(os.environ, {"AZURE_FUNCTIONS_ENVIRONMENT": "Development"}, clear=True):
+                return f.get_log.build().get_user_function()(req)
+        good = "20261130T020000Z"
+        for params in ({}, {"download": "1"}):
+            for day in (29, 30):  # each backup gives its own log only
+                body = ask("dev.azure.com", "o", f"202611{day}T020000Z", **params).get_body()
+                self.assertIn(b"day %d" % day, body)
+                self.assertEqual(body.count(b"day "), 1)
+            for bad in (("..", "o", good), (".", "o", good), ("", "o", good), ("dev.azure.com", "o/..", good),
+                        ("dev.azure.com", "..%2fo", good), ("dev.azure.com", "o\\x", good), ("dev.azure.com", "o\n", good),
+                        ("dev.azure.com", "o", good + "\n"), ("dev.azure.com", "o", "../" + good), ("dev.azure.com", "o", "\uff12" + good[1:]),
+                        ("dev.azure.com", "missing", good), ("secret", "log.jsonl", ""), ("other.com", "x", good)):
+                with self.subTest(bad):
+                    res = ask(*bad, **params)
+                    self.assertEqual(res.status_code, 404)
+                    self.assertNotIn(b"private", res.get_body())
+                    self.assertNotIn("Content-Disposition", res.headers)
+        self.assertEqual(f.ascii_name('a"\r\nX: \u00e9'), "a___X___")
+
     def test_damaged_summary_does_not_hide_other_runs(self):
         files = {**self.files(29), **self.files(30)}
         files["dev.azure.com/o/20261130T020000Z/_indexes/manifest.json"] = b"{"

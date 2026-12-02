@@ -17,8 +17,8 @@ from azure.storage.blob import ContainerClient
 
 _CACHE_SECONDS = 300
 _MIN_REFRESH_SECONDS = 15
-_SEGMENT = re.compile(r"^[\w.-]+$")
-_STAMP = re.compile(r"^\d{8}T\d{6}Z$")
+_SEGMENT = re.compile(r"[\w.-]+")
+_STAMP = re.compile(r"[0-9]{8}T[0-9]{6}Z")
 
 _lock = threading.Lock()
 _client = None
@@ -43,7 +43,8 @@ def get_container_client() -> ContainerClient:
 
 
 def valid_id(host: str, org: str, stamp: str) -> bool:
-    return all(_SEGMENT.match(p) and ".." not in p for p in (host, org)) and bool(_STAMP.match(stamp))
+    # fullmatch, because "$" also accepts a line break at the end.
+    return all(_SEGMENT.fullmatch(p) and p != "." and ".." not in p for p in (host, org)) and bool(_STAMP.fullmatch(stamp))
 
 
 def read_text(path: str) -> str | None:

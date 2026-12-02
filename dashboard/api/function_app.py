@@ -8,6 +8,7 @@ import io
 import json
 import logging
 import os
+import re
 from pathlib import Path
 
 import azure.functions as func
@@ -118,6 +119,11 @@ def _prefix(run: dict) -> str:
     return f"{run['host']}/{run['org']}/{run['timestamp']}"
 
 
+def ascii_name(text: str) -> str:
+    """Only characters that are safe in a response header."""
+    return re.sub(r"[^A-Za-z0-9_-]", "_", text)
+
+
 def _missing() -> func.HttpResponse:
     return _json({"error": "Backup not found"}, 404)
 
@@ -204,7 +210,7 @@ def get_log(req: func.HttpRequest) -> func.HttpResponse:
         return _missing()
     text, cut = read_log(_prefix(run))
     if req.params.get("download") and text is not None:
-        name = f"backup-log-{run['org']}-{run['timestamp']}{'-newest-part' if cut else ''}.jsonl"
+        name = f"backup-log-{ascii_name(run['org'])}-{run['timestamp']}{'-newest-part' if cut else ''}.jsonl"
         return func.HttpResponse(text, mimetype="application/x-ndjson",
                                  headers={"Content-Disposition": f'attachment; filename="{name}"'})
     least, words = _LEVELS.get(req.params.get("level", ""), 0), req.params.get("q", "").lower()

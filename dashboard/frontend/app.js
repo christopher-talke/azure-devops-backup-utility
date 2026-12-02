@@ -371,12 +371,24 @@
 
   // ---- addresses --------------------------------------------------------
 
+  // The page address can be typed by anyone, so it must not lead to another request.
+  function backupPath(parts) {
+    var names = parts.map(name);
+    if (names.length !== 3 || !/^\d{8}T\d{6}Z$/.test(names[2])) return "";
+    if (names.slice(0, 2).some(function (n) { return !/^[\p{L}\p{N}_.-]+$/u.test(n) || n === "." || n.includes(".."); })) return "";
+    return names.map(encodeURIComponent).join("/");
+  }
+
   function route() {
     view++;
     var parts = location.hash.replace(/^#\/?/, "").split("/");
-    if (parts[0] === "run" && parts.length >= 4) {
+    var path = parts[0] === "run" && backupPath(parts.slice(1, 4));
+    if (parts[0] === "run" && !path) {
+      place("#/backups", el("a", { href: "#/backups" }, "Backups"));
+      put(main, el("h1", {}, "Backup not found"), el("p", {}, "This address is not a backup. Choose one from the list."));
+    } else if (path) {
       var tab = parts[4] || "";
-      run(parts.slice(1, 4).join("/"), TABS.some(function (t) { return t[0] === tab; }) ? tab : "");
+      run(path, TABS.some(function (t) { return t[0] === tab; }) ? tab : "");
     } else if (parts[0] === "backups") backups();
     else if (parts[0] === "alerts") alerts();
     else home();

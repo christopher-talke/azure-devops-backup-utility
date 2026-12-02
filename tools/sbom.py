@@ -2,6 +2,7 @@
 
     python tools/sbom.py build DIST        write the SBOMs into DIST
     python tools/sbom.py embed WHEEL SBOM  put an SBOM inside the wheel (PEP 770)
+    python tools/sbom.py verify WHEEL      check every file in the wheel against RECORD, and the SBOM
 """
 
 from __future__ import annotations
@@ -153,8 +154,10 @@ def embed(wheel: Path, bom: Path) -> None:
         raise SystemExit("The wheel already has this SBOM")
     digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode()
     out = io.StringIO()
+    # RECORD lists a hash for every file except itself.
     csv.writer(out, lineterminator="\n").writerow([name, f"sha256={digest}", len(data)])
     added = zipfile.ZipInfo(name, record.date_time)
+    added.create_system = record.create_system
     added.compress_type, added.external_attr = zipfile.ZIP_DEFLATED, record.external_attr
     part = wheel.with_suffix(".part")
     with zipfile.ZipFile(part, "w") as new:
@@ -166,10 +169,57 @@ def embed(wheel: Path, bom: Path) -> None:
     part.replace(wheel)
 
 
+def verify(wheel: Path) -> list[str]:
+    """Problems in the finished wheel. An empty list means it is sound."""
+    problems: list[str] = []
+    with zipfile.ZipFile(wheel) as zf:
+        names = zf.namelist()
+        if zf.testzip():
+            problems.append(f"damaged file: {zf.testzip()}")
+        if len(names) != len(set(names)):
+            problems.append("a file is in the wheel twice")
+        records = [n for n in names if n.endswith(".dist-info/RECORD")]
+        if len(records) != 1:
+            return problems + ["the wheel needs exactly one RECORD"]
+        rows = list(csv.reader(io.StringIO(zf.read(records[0]).decode())))
+        listed = {row[0]: row for row in rows}
+        if len(listed) != len(rows):
+            problems.append("RECORD lists a file twice")
+        problems += [f"not in RECORD: {n}" for n in sorted(set(names) - set(listed))]
+        problems += [f"in RECORD but missing: {n}" for n in sorted(set(listed) - set(names))]
+        for name in sorted(set(names) & set(listed) - {records[0]}):
+            data = zf.read(name)
+            digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode()
+            if listed[name][1:] != [f"sha256={digest}", str(len(data))]:
+                problems.append(f"wrong hash or size in RECORD: {name}")
+        folder = records[0].rsplit("/", 1)[0] + "/sboms/"
+        boms = [n for n in names if n.startswith(folder)]
+        if len(boms) != 1:
+            return problems + [f"expected one SBOM, found {len(boms)}"]
+        try:
+            bom = json.loads(zf.read(boms[0]))
+            files = {c["name"]: c["hashes"][0]["content"] for c in bom["components"] if c["type"] == "file"}
+            if bom["bomFormat"] != "CycloneDX" or bom["metadata"]["component"]["version"] != folder.split("-")[1].removesuffix(".dist"):
+                problems.append("the SBOM format or version is wrong")
+        except (ValueError, KeyError, IndexError, TypeError) as exc:
+            return problems + [f"the SBOM cannot be read: {exc!r}"]
+        # The SBOM must describe exactly the code in this wheel.
+        code = {"src/" + n: hashlib.sha256(zf.read(n)).hexdigest() for n in names if n.endswith(".py")}
+        problems += [f"the SBOM does not match: {n}" for n in sorted(set(code) | set(files)) if code.get(n) != files.get(n)]
+    return problems
+
+
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "build":
         write_all(Path(sys.argv[2]))
     elif len(sys.argv) == 4 and sys.argv[1] == "embed":
         embed(Path(sys.argv[2]), Path(sys.argv[3]))
+    elif len(sys.argv) == 3 and sys.argv[1] == "verify":
+        found = verify(Path(sys.argv[2]))
+        for problem in found:
+            print(f"ERROR {problem}")
+        if found:
+            raise SystemExit(1)
+        print("The wheel, its RECORD and its SBOM match")
     else:
         raise SystemExit(__doc__)

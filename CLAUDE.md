@@ -230,6 +230,7 @@ drydock --audit <absolute path to this repo>
 - `dashboard/api/health.py` decides status and has no network code. `alerts.py` sends messages.
 - Never show a failed load as "nothing found". Storage errors return 502.
 - Put data on the page as text (`el()` in `app.js`), never as HTML. Security headers block inline script and style.
+- Check every address part with `valid_id()` and `fullmatch`, and only read backups that `_find()` returns.
 - Follow Azure DevOps layout and colours, but never use Microsoft logos, icons or files. Keep the "not made by Microsoft" notice in both HTML files.
 - The product name is always "ADO Backup Utility".
 - `demo.html` uses the real `app.js` with `demo-data.js`. Keep the fake answers in step with the API.

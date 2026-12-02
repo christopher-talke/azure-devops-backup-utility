@@ -51,5 +51,7 @@ jobs:
           python -m build --wheel --no-isolation
           python tools/sbom.py build dist
           python tools/sbom.py embed dist/*.whl dist/ado-backup-[0-9]*.cdx.json
+          python tools/sbom.py verify dist/*.whl
           pip install --no-deps dist/*.whl
           ado-backup --help
+          python -c "import importlib.metadata as m, json; f = [f for f in m.files('ado-backup') if '/sboms/' in str(f)]; assert len(f) == 1; json.loads(f[0].read_text())"
