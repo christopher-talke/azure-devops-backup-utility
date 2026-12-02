@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 from pathlib import Path
 from urllib.parse import urlparse
@@ -11,10 +12,13 @@ def safe_name(name: str) -> str:
     """Sanitise a name for safe use as a directory or file component.
 
     Strips leading/trailing dots to prevent ``..`` path traversal and
-    replaces any remaining unsafe characters with underscores.
+    replaces any remaining unsafe characters with underscores. A changed name
+    gets a short hash, so "A B" and "A_B" never share a folder.
     """
     cleaned = re.sub(r"[^\w\-.]", "_", name).strip(".")
-    return cleaned or "_"
+    if cleaned == name:
+        return cleaned
+    return f"{cleaned or '_'}-{hashlib.sha256(name.encode()).hexdigest()[:8]}"
 
 
 def parse_org_url(org_url: str) -> tuple[str, str]:

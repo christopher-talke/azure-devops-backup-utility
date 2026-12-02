@@ -37,14 +37,15 @@ steps:
       export PYTHONPATH=src
       python src/cli.py \
         --output-dir $(Build.ArtifactStagingDirectory)/ado-backup \
-        --compress all \
-        --max-items 500
+        --compress all
     displayName: "Run ADO Backup"
     env:
       AZURE_DEVOPS_EXT_PAT: $(System.AccessToken)
       AZURE_DEVOPS_ORG_URL: $(System.CollectionUri)
 
+  # Upload even when some items failed; the run itself still shows as failed.
   - task: AzureCLI@2
+    condition: succeededOrFailed()
     displayName: "Upload backup indexes to Azure Blob Storage"
     inputs:
       azureSubscription: "AzureSubscription"
@@ -69,7 +70,9 @@ steps:
           echo "##vso[task.logissue type=warning]No _indexes directory found"
         fi
 
+  # Upload even when some items failed; the run itself still shows as failed.
   - task: AzureCLI@2
+    condition: succeededOrFailed()
     displayName: "Upload backup archive to Azure Blob Storage"
     inputs:
       azureSubscription: "AzureSubscription"
@@ -77,7 +80,7 @@ steps:
       scriptLocation: inlineScript
       inlineScript: |
         BACKUP_ROOT=$(Build.ArtifactStagingDirectory)/ado-backup
-        ARCHIVE=$(find "$BACKUP_ROOT" -name '*.tar.gz' | head -1)
+        ARCHIVE=$(find "$BACKUP_ROOT" -maxdepth 3 -name '*.tar.gz' | head -1)
         if [ -z "$ARCHIVE" ]; then
           echo "##vso[task.logissue type=warning]No archive found – uploading raw directory"
           az storage blob upload-batch \
@@ -87,7 +90,8 @@ steps:
             --overwrite
         else
           # Place the archive alongside the _indexes/ directory
-          BLOB_PREFIX=$(dirname "${ARCHIVE#"$BACKUP_ROOT/"}")
+          REL=${ARCHIVE#"$BACKUP_ROOT/"}
+          BLOB_PREFIX=${REL%.tar.gz}
           az storage blob upload \
             --account-name $(STORAGE_ACCOUNT) \
             --container-name $(CONTAINER_NAME) \

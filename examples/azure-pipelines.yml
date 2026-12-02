@@ -25,7 +25,6 @@ steps:
       export PYTHONPATH=src
       python src/cli.py \
         --output-dir $(Build.ArtifactStagingDirectory)/ado-backup \
-        --max-items 500 \
         --verify \
         --verify-samples 3
     displayName: "Run ADO Backup"
@@ -34,14 +33,8 @@ steps:
       AZURE_DEVOPS_ORG_URL: $(System.CollectionUri)
 
   - task: PublishBuildArtifacts@1
+    condition: succeededOrFailed() # keep partial backups
     inputs:
       PathtoPublish: "$(Build.ArtifactStagingDirectory)/ado-backup"
       ArtifactName: "ado-backup"
     displayName: "Publish Backup Artifact"
-
-  - task: PublishBuildArtifacts@1
-    condition: always()
-    inputs:
-      PathtoPublish: "$(Build.ArtifactStagingDirectory)/ado-backup"
-      ArtifactName: "verification-report"
-    displayName: "Publish Verification Report"

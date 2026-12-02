@@ -85,7 +85,8 @@ class TestCompressAll(unittest.TestCase):
 
             archive = compress_all(base)
             self.assertTrue(archive.exists())
-            self.assertFalse(base.exists())
+            self.assertFalse((base / "org").exists())
+            self.assertTrue((base / "_indexes" / "manifest.json").exists())
             with tarfile.open(archive) as tar:
                 names = tar.getnames()
                 self.assertTrue(any("users.json" in n for n in names))

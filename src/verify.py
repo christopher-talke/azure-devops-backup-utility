@@ -13,6 +13,7 @@ from typing import Any
 
 import azcli
 import writers
+from paths import safe_name
 
 logger = logging.getLogger(__name__)
 
@@ -102,7 +103,12 @@ def verify_backup(
     project_dirs = [d for d in projects_dir.iterdir() if d.is_dir()] if projects_dir.exists() else []
 
     for proj_dir in project_dirs:
+        # The directory name is sanitised; the live API needs the real name.
         project_name = proj_dir.name
+        try:
+            project_name = _load_json(proj_dir / "metadata" / "project.json").get("name") or project_name
+        except (OSError, ValueError, AttributeError):
+            pass
 
         if not active_components or "git" in active_components:
             report.results.extend(
@@ -230,7 +236,7 @@ def _verify_git(
         # Normalise: "refs/heads/main" → "main"
         branch_short = default_branch.replace("refs/heads/", "") if default_branch else "main"
 
-        bare_dir = proj_dir / "git" / repo_name
+        bare_dir = proj_dir / "git" / safe_name(repo_name)
         item_label = f"git/{repo_name}"
 
         # Skip if clone was compressed
@@ -275,7 +281,7 @@ def _verify_git(
                 paginate=False,
             )
             refs = data.get("value", []) if isinstance(data, dict) else []
-            live_sha = refs[0].get("objectId", "") if refs else ""
+            live_sha = next((r.get("objectId", "") for r in refs if r.get("name") == f"refs/heads/{branch_short}"), "")
         except Exception as exc:
             results.append(VerificationResult(
                 category="git", project=project, item=item_label,
@@ -326,7 +332,7 @@ def _verify_work_items(
         if not wi_file.exists():
             results.append(VerificationResult(
                 category="boards", project=project, item=item_label,
-                status=_SKIP, check="backup_file_exists",
+                status=_FAIL, check="backup_file_exists",
                 note="Work item file not found in backup",
             ))
             continue
@@ -356,13 +362,12 @@ def _verify_work_items(
 
         # Re-fetch from API
         try:
-            live = azcli.invoke(
-                "wit", "workItems",
-                route_parameters={"id": str(wi_id)},
-                query_parameters={"$expand": "all"},
-                org_url=org_url, project=project,
-                paginate=False,
+            batch = azcli.invoke(
+                "wit", "workItemsBatch", http_method="POST",
+                body={"ids": [wi_id], "fields": ["System.Rev"]},
+                org_url=org_url, project=project, paginate=False,
             )
+            live = (batch.get("value") or [{}])[0]
             live_fields = live.get("fields", {}) if isinstance(live, dict) else {}
             live_rev = live_fields.get("System.Rev") or (live.get("rev") if isinstance(live, dict) else None)
         except Exception as exc:
@@ -486,7 +491,7 @@ def _verify_pull_requests(
         try:
             live = azcli.invoke(
                 "git", "pullRequests",
-                route_parameters={"repositoryId": repo_id, "pullRequestId": str(pr_id)},
+                route_parameters={"pullRequestId": str(pr_id)},
                 org_url=org_url, project=project,
                 paginate=False,
             )
@@ -532,9 +537,8 @@ def _verify_wikis(
 
     for wiki in _sample(wikis, n):
         wiki_name = wiki.get("name", wiki.get("id", "unknown"))
-        safe_name = wiki_name.replace("/", "_").replace(" ", "_")
         item_label = f"wiki/{wiki_name}"
-        pages_file = wikis_dir / f"wiki_{safe_name}_pages.json"
+        pages_file = wikis_dir / f"wiki_{safe_name(wiki_name)}_pages.json"
 
         if not pages_file.exists():
             results.append(VerificationResult(
@@ -579,9 +583,8 @@ def _verify_artifacts(
     for feed in _sample(feeds, n):
         feed_id = feed.get("id", "")
         feed_name = feed.get("name", feed_id)
-        safe_fname = feed_name.replace("/", "_").replace(" ", "_")
         item_label = f"feed/{feed_name}"
-        pkg_file = artifacts_dir / f"feed_{safe_fname}_packages.json"
+        pkg_file = artifacts_dir / f"feed_{safe_name(feed_name)}_packages.json"
 
         if not pkg_file.exists():
             results.append(VerificationResult(
@@ -608,11 +611,10 @@ def _verify_artifacts(
             live_data = azcli.invoke(
                 "packaging", "packages",
                 route_parameters={"feedId": feed_id},
-                query_parameters={"$top": "1"},
                 org_url=org_url, project=project,
-                paginate=False,
+                page_size=500,
             )
-            live_count = live_data.get("count", None) if isinstance(live_data, dict) else None
+            live_count = len(live_data["value"]) if isinstance(live_data, dict) and isinstance(live_data.get("value"), list) else None
         except Exception as exc:
             results.append(VerificationResult(
                 category="artifacts", project=project, item=item_label,
@@ -677,8 +679,7 @@ def _verify_dashboards(
             live = azcli.invoke(
                 "dashboard", "dashboards",
                 org_url=org_url, project=project,
-                paginate=False,
-            )
+                            )
             live_dashboards = live.get("value", live) if isinstance(live, dict) else live
             if not isinstance(live_dashboards, list):
                 live_dashboards = [live_dashboards] if live_dashboards else []
@@ -737,10 +738,9 @@ def _verify_testplans(
 
         try:
             live = azcli.invoke(
-                "test", "plans",
+                "testplan", "plans",
                 org_url=org_url, project=project,
-                paginate=False,
-            )
+                            )
             live_plans = live.get("value", live) if isinstance(live, dict) else live
             if not isinstance(live_plans, list):
                 live_plans = [live_plans] if live_plans else []

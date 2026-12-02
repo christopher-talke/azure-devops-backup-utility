@@ -2,9 +2,9 @@
 
 ## Prerequisites
 
-- Python 3.9+
+- Python 3.10+
 - [Azure Functions Core Tools v4](https://learn.microsoft.com/en-us/azure/azure-functions/functions-run-local)
-- An Azure Storage Account with a blob container containing backups uploaded by the [Azure Pipelines blob storage example](../guide/ci-cd)
+- An Azure Storage Account with a blob container containing backups uploaded by one of the [blob storage examples](../guide/ci-cd)
 
 ## Local Development
 
@@ -45,11 +45,15 @@
 | `AZURE_STORAGE_ACCOUNT_URL` | Storage account URL for managed identity auth | Alternative to connection string |
 | `AZURE_STORAGE_CONTAINER` | Blob container name | No (default: `ado-backups`) |
 
+For email, Teams and webhook alerts, see [Alerts](./alerts).
+
+The Function App also needs its own storage (`AzureWebJobsStorage`), where it remembers sent alerts.
+
 When `AZURE_STORAGE_ACCOUNT_URL` is set instead of a connection string, the function uses `DefaultAzureCredential` (managed identity, az CLI login, etc.).
 
 ## Deploy to Azure
 
-1. Create a Function App (Python 3.9+, Consumption or App Service plan).
+1. Create a Function App (Python 3.10+, Consumption or App Service plan).
 
 2. Deploy:
 
@@ -70,13 +74,13 @@ When `AZURE_STORAGE_ACCOUNT_URL` is set instead of a connection string, the func
 
 ## Authentication
 
-The dashboard itself does not implement authentication. The minimum recommendation is to enable **Azure AD Easy Auth** on the Function App:
+The dashboard refuses every request until App Service authentication (Easy Auth) is on and the user has signed in. Set it up and choose who is allowed **before** you share the link:
 
 1. In the Azure portal, go to the Function App > Authentication
 2. Add an identity provider (Microsoft Entra ID)
 3. Configure your allowed tenant and user/group restrictions as needed
 
-This ensures only authorised users within your organisation can access the dashboard.
+Then check it yourself: sign out, and try with a user who should be refused.
 
 ## Pipeline Compatibility
 

@@ -1,23 +1,31 @@
 # Observability Dashboard
 
+"Healthy" means no problems were found in the backup records. Test a restore now and then too.
+
 A lightweight Azure Function that reads backup metadata from Azure Blob Storage and presents it in a simple web UI.
 
 Administrators can quickly review backup health, errors, inventory, and verification results without downloading or decompressing archives.
 
-The dashboard is **read-only and informational only** - it reads `_indexes/` metadata files. To retrieve raw backup data, access the storage container directly.
+It never changes or downloads your backups. It reads the `_indexes/` files and checks that the backup files were uploaded.
 
 ## What You Can See
 
-- **Backup history** - list of all runs with entity counts and error counts
-- **Errors** - per-run error table (category, name, message, timestamp)
-- **Inventory** - searchable list of backed-up entities with SHA-256 checksums
-- **Verification results** - pass/fail/skip status for sampled items (when `--verify` was used)
+- **Known problems:** Healthy, Warning or Failed, with the reason
+- **Late backups** and backups that shrank
+- **Each project:** what was saved and what failed
+- **Errors**, grouped, with a suggested fix
+- **Changes** since the previous backup
+- **Search** across saved items and checks
+- **[Alerts](./alerts)** by email, Teams and webhook
 
 ## Preview
+
+The picture shows made-up data.
 
 ![ADO Backup Dashboard](../public/images/dashboard-preview.png)
 
 ## Next Steps
 
 - [Setup & Deployment](./setup) - install and configure the dashboard
+- [Alerts](./alerts) - email, Teams and webhooks
 - [API Reference](./api) - available HTTP endpoints

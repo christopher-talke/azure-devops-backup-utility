@@ -1,12 +1,8 @@
 # Demo
 
-::: info Coming Soon
-Terminal recordings and example output will be added here. In the meantime, check the [Quick Start](./guide/) to try the tool yourself.
-:::
+This is sample output and sample data.
 
-## Example CLI Output
-
-A typical backup run looks like this:
+## Example Output
 
 ```
 $ PYTHONPATH=src python src/cli.py \
@@ -41,17 +37,17 @@ $ PYTHONPATH=src python src/cli.py \
 
 ## Dashboard Preview
 
-The built-in [observability dashboard](./dashboard/) provides a web UI for reviewing backup results:
+The optional [dashboard](./dashboard/):
 
 ![Dashboard Preview](./public/images/dashboard-preview.png)
 
 ## What to Expect
 
-After a backup run, you'll find a structured directory tree with:
+After a run, you'll find a structured directory tree with:
 
-- **Mirror clones** of all Git repositories (full history)
+- **Mirror clones** of your Git repositories
 - **JSON exports** of work items, pipelines, PRs, and other entities
-- **SHA-256 checksums** for every file in the inventory
+- **SHA-256 checksums** for files in the inventory
 - **A manifest** with timing, entity counts, and any errors encountered
 
 See the [Output Structure](./guide/output-structure) page for the full directory layout.

@@ -11,10 +11,10 @@ class TestSafeName(unittest.TestCase):
         self.assertEqual(safe_name("my-project"), "my-project")
 
     def test_spaces_replaced(self):
-        self.assertEqual(safe_name("my project"), "my_project")
+        self.assertEqual(safe_name("my project"), "my_project-dff9bd4a")
 
     def test_special_chars(self):
-        self.assertEqual(safe_name("a/b\\c:d"), "a_b_c_d")
+        self.assertEqual(safe_name("a/b\\c:d"), "a_b_c_d-be96e4bd")
 
 
 class TestParseOrgUrl(unittest.TestCase):

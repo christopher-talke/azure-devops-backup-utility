@@ -4,8 +4,8 @@
 
 org-url: https://dev.azure.com/your-org
 projects: all
-include: org,projects,git,boards,pipelines,permissions
-max-items: 500
+# include: org,projects,git   # default is everything
+# max-items: 500   # testing only: leaves data out of the backup
 compress: repos
 output-dir: ./ado-backup
 fail-fast: false

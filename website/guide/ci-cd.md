@@ -1,6 +1,10 @@
 # CI/CD Examples
 
-Ready-to-use pipeline definitions are included in the [`examples/`](https://github.com/christopher-talke/azure-devops-backup-utility/tree/main/examples) folder.
+::: warning Use a private repository
+Backups can hold private code and personal data. On a **public** GitHub repository, other people may be able to download workflow artifacts.
+:::
+
+Sample pipelines are included in the [`examples/`](https://github.com/christopher-talke/azure-devops-backup-utility/tree/main/examples) folder.
 
 ## Available Templates
 
@@ -17,9 +21,9 @@ Copy the relevant file into your project and adjust variables/secrets as describ
 
 ## Security Considerations
 
-- **GitHub Actions** examples pin actions to commit SHAs for supply chain security
+- The GitHub files in `examples/` pin actions to commit SHAs for supply chain security
 - **Azure Pipelines** examples use schedule-only triggers (no push triggers) to prevent compromised commits from triggering backup runs
-- All examples store credentials as pipeline secrets or environment variables - never in source code
+- The examples store credentials as pipeline secrets or environment variables - never in source code
 
 ## Azure Pipelines Example
 
@@ -52,8 +56,10 @@ steps:
       AZURE_DEVOPS_ORG_URL: $(System.CollectionUri)
     displayName: Run backup
 
+  # Keep a partial backup. The run still shows as failed.
   - publish: ado-backup
     artifact: ado-backup
+    condition: succeededOrFailed()
 ```
 
 ## GitHub Actions Example
@@ -87,6 +93,7 @@ jobs:
           AZURE_DEVOPS_ORG_URL: ${{ secrets.ADO_ORG_URL }}
 
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }} # keep a partial backup
         with:
           name: ado-backup
           path: ado-backup/

@@ -1,118 +1,122 @@
-"""Shared helpers for the ADO Backup Dashboard Azure Function."""
+"""Read backup results from Blob Storage.
+
+Layout: {host}/{org}/{timestamp}/_indexes/*.json beside the backup files.
+"""
+
+from __future__ import annotations
 
 import json
 import os
+import re
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
+from azure.core.exceptions import ResourceNotFoundError
 from azure.storage.blob import ContainerClient
 
-_container_client = None
+_CACHE_SECONDS = 300
+_MIN_REFRESH_SECONDS = 15
+_SEGMENT = re.compile(r"^[\w.-]+$")
+_STAMP = re.compile(r"^\d{8}T\d{6}Z$")
 
-# In-memory cache: {"data": [...], "expires": float}
-_backup_list_cache = {"data": None, "expires": 0.0}
-_CACHE_TTL_SECONDS = 300  # 5 minutes
+_lock = threading.Lock()
+_client = None
+_list_cache: dict = {"data": None, "at": 0.0}
+_blob_cache: dict = {}  # name -> (etag, parsed JSON); skips re-reading unchanged summaries
 
 
 def get_container_client() -> ContainerClient:
-    """Return a ContainerClient, creating it on first call."""
-    global _container_client
-    if _container_client is not None:
-        return _container_client
-
-    conn_str = os.environ.get("AZURE_STORAGE_CONNECTION_STRING")
-    account_url = os.environ.get("AZURE_STORAGE_ACCOUNT_URL")
-    container = os.environ.get("AZURE_STORAGE_CONTAINER", "ado-backups")
-
-    if conn_str:
-        _container_client = ContainerClient.from_connection_string(
-            conn_str, container_name=container
-        )
-    elif account_url:
-        from azure.identity import DefaultAzureCredential
-
-        _container_client = ContainerClient(
-            account_url, container_name=container,
-            credential=DefaultAzureCredential()
-        )
-    else:
-        raise RuntimeError(
-            "Set AZURE_STORAGE_CONNECTION_STRING or AZURE_STORAGE_ACCOUNT_URL"
-        )
-
-    return _container_client
+    global _client
+    if _client is None:
+        conn = os.environ.get("AZURE_STORAGE_CONNECTION_STRING")
+        url = os.environ.get("AZURE_STORAGE_ACCOUNT_URL")
+        name = os.environ.get("AZURE_STORAGE_CONTAINER", "ado-backups")
+        if conn:
+            _client = ContainerClient.from_connection_string(conn, container_name=name)
+        elif url:
+            from azure.identity import DefaultAzureCredential
+            _client = ContainerClient(url, container_name=name, credential=DefaultAzureCredential())
+        else:
+            raise RuntimeError("Set AZURE_STORAGE_CONNECTION_STRING or AZURE_STORAGE_ACCOUNT_URL")
+    return _client
 
 
-def download_blob_text(blob_path: str) -> str | None:
-    """Download a blob as UTF-8 text.  Returns None if the blob does not exist."""
-    client = get_container_client()
+def valid_id(host: str, org: str, stamp: str) -> bool:
+    return all(_SEGMENT.match(p) and ".." not in p for p in (host, org)) and bool(_STAMP.match(stamp))
+
+
+def read_text(path: str) -> str | None:
+    """Return None only if the file does not exist. Any other failure is raised."""
     try:
-        return client.download_blob(blob_path).readall().decode("utf-8")
-    except Exception:
+        return get_container_client().download_blob(path).readall().decode("utf-8")
+    except ResourceNotFoundError as exc:
+        if getattr(exc, "error_code", None) == "ContainerNotFound":
+            raise
         return None
 
 
-def download_blob_json(blob_path: str):
-    """Download a blob and parse it as JSON.  Returns None on missing/invalid."""
-    text = download_blob_text(blob_path)
-    if text is None:
-        return None
+def read_json(path: str):
+    text = read_text(path)
+    return None if text is None else json.loads(text)
+
+
+def read_errors(prefix: str) -> list[dict]:
+    text = read_text(f"{prefix}/_indexes/errors.jsonl") or ""
+    return [json.loads(line) for line in text.splitlines() if line.strip()]
+
+
+def _cached_json(path: str, etag: str):
+    """Return (data, failed). An unreadable summary must not hide the other backups."""
+    hit = _blob_cache.get(path)
+    if hit and hit[0] == etag:
+        return hit[1], False
     try:
-        return json.loads(text)
-    except json.JSONDecodeError:
-        return None
+        data = read_json(path)
+    except ValueError:
+        return None, True
+    if not isinstance(data, dict):
+        return None, True
+    if path.endswith("verification_report.json"):
+        data = {"summary": data.get("summary") or {}, "verified_at": data.get("verified_at")}
+    _blob_cache[path] = (etag, data)
+    return data, False
 
 
-def discover_backups(*, force_refresh: bool = False) -> list[dict]:
-    """List all backup runs by scanning for _indexes/manifest.json blobs.
+def list_runs(*, refresh: bool = False) -> list[dict]:
+    """Every backup run, newest first."""
+    with _lock:
+        age = time.time() - _list_cache["at"]
+        if _list_cache["data"] is not None and age < (_MIN_REFRESH_SECONDS if refresh else _CACHE_SECONDS):
+            return _list_cache["data"]
+        runs: dict[tuple, dict] = {}
+        for blob in get_container_client().list_blobs():
+            parts = blob.name.split("/")
+            archive = len(parts) == 3 and parts[2].endswith(".tar.gz")  # {timestamp}.tar.gz
+            if archive:
+                parts = [*parts[:2], parts[2][:-len(".tar.gz")], parts[2]]
+            if len(parts) < 4 or not valid_id(*parts[:3]):
+                continue
+            run = runs.setdefault(tuple(parts[:3]), {
+                "host": parts[0], "org": parts[1], "timestamp": parts[2],
+                "data_files": 0, "data_bytes": 0, "modified": blob.last_modified, "etags": {}})
+            if blob.last_modified and blob.last_modified > run["modified"]:
+                run["modified"] = blob.last_modified
+            if parts[3] == "_indexes":
+                run["etags"][blob.name] = str(blob.etag)
+            else:
+                run["data_files"] += 1
+                run["data_bytes"] += blob.size or 0
 
-    Results are cached in-memory for ``_CACHE_TTL_SECONDS``.
-    """
-    now = time.time()
-    if (
-        not force_refresh
-        and _backup_list_cache["data"] is not None
-        and now < _backup_list_cache["expires"]
-    ):
-        return _backup_list_cache["data"]
+        def load(run: dict) -> None:
+            base = f"{run['host']}/{run['org']}/{run['timestamp']}/_indexes/"
+            etags = run.pop("etags")
+            for key, name in (("manifest", "manifest.json"), ("verification", "verification_report.json")):
+                path = base + name
+                run[key], run[key + "_bad"] = _cached_json(path, etags[path]) if path in etags else (None, False)
 
-    client = get_container_client()
-    backups: list[dict] = []
-
-    # Walk blobs looking for _indexes/manifest.json files.
-    for blob in client.list_blobs(name_starts_with=""):
-        if not blob.name.endswith("_indexes/manifest.json"):
-            continue
-
-        # blob.name looks like: dev.azure.com/myorg/20260410T020000Z/_indexes/manifest.json
-        # Strip the trailing _indexes/manifest.json to get the backup prefix.
-        prefix = blob.name.rsplit("_indexes/manifest.json", 1)[0].rstrip("/")
-        parts = prefix.split("/")
-        if len(parts) < 3:
-            continue
-
-        host = parts[0]
-        org = parts[1]
-        timestamp = parts[2]
-
-        manifest = download_blob_json(blob.name)
-        if manifest is None:
-            continue
-
-        backups.append({
-            "id": prefix,
-            "host": host,
-            "org": org,
-            "timestamp": timestamp,
-            "started_at": manifest.get("started_at", ""),
-            "completed_at": manifest.get("completed_at", ""),
-            "duration_seconds": manifest.get("duration_seconds", 0),
-            "total_entities": manifest.get("total_entities", 0),
-            "total_errors": manifest.get("total_errors", 0),
-        })
-
-    # Most recent first.
-    backups.sort(key=lambda b: b["timestamp"], reverse=True)
-
-    _backup_list_cache["data"] = backups
-    _backup_list_cache["expires"] = now + _CACHE_TTL_SECONDS
-    return backups
+        with ThreadPoolExecutor(max_workers=16) as pool:
+            list(pool.map(load, runs.values()))
+        data = sorted(runs.values(), key=lambda r: r["timestamp"], reverse=True)
+        _list_cache.update(data=data, at=time.time())
+        return data

@@ -74,6 +74,7 @@ class BackupConfig:
     timeout: int = 120
     verify: bool = False
     verify_samples: int = 3
+    package_files: bool = False
 
     # Allowed compress values
     _VALID_COMPRESS = ("", "repos", "project", "all")
@@ -129,10 +130,13 @@ def build_config(args: Any | None = None, yaml_path: Path | None = None) -> Back
                 logger.warning("Ignoring unknown YAML key: %s", key)
                 continue
             current = getattr(cfg, key_under)
-            if isinstance(current, set) and isinstance(value, list):
-                setattr(cfg, key_under, set(value))
-            elif isinstance(current, list) and isinstance(value, str):
-                setattr(cfg, key_under, [v.strip() for v in value.split(",") if v.strip()])
+            if isinstance(current, (set, list)):
+                if isinstance(value, str):
+                    value = [v.strip() for v in value.split(",") if v.strip()]
+                items = [str(v) for v in value or []]
+                if key_under == "projects" and items == ["all"]:
+                    items = []
+                setattr(cfg, key_under, type(current)(items))
             else:
                 setattr(cfg, key_under, value)
 
@@ -191,6 +195,8 @@ def build_config(args: Any | None = None, yaml_path: Path | None = None) -> Back
             cfg.dry_run = True
         if getattr(args, "verbose", False):
             cfg.verbose = True
+        if getattr(args, "package_files", False):
+            cfg.package_files = True
         if getattr(args, "verify", False):
             cfg.verify = True
         if getattr(args, "verify_samples", None) is not None:

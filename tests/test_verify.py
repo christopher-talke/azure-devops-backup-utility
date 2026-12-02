@@ -77,7 +77,7 @@ class TestVerifyWorkItems(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             proj_dir = Path(tmp) / "proj"
             self._setup_work_item(proj_dir, wi_id=42, rev=5)
-            mock_invoke.return_value = {"id": 42, "fields": {"System.Rev": 5}}
+            mock_invoke.return_value = {"value": [{"id": 42, "fields": {"System.Rev": 5}}]}
 
             results = _verify_work_items(proj_dir, "https://dev.azure.com/myorg", "MyProject",
                                          pat="", n=10, backup_started_at="2024-01-01T00:00:00+00:00")
@@ -93,7 +93,7 @@ class TestVerifyWorkItems(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             proj_dir = Path(tmp) / "proj"
             self._setup_work_item(proj_dir, wi_id=42, rev=5)
-            mock_invoke.return_value = {"id": 42, "fields": {"System.Rev": 7}}
+            mock_invoke.return_value = {"value": [{"id": 42, "fields": {"System.Rev": 7}}]}
 
             results = _verify_work_items(proj_dir, "https://dev.azure.com/myorg", "MyProject",
                                          pat="", n=10, backup_started_at="2024-01-01T00:00:00+00:00")
@@ -260,7 +260,7 @@ class TestVerifyGit(unittest.TestCase):
 
             sha = "abc123def456abc123def456abc123def456abc1"
             mock_run.return_value = MagicMock(returncode=0, stdout=sha + "\n")
-            mock_invoke.return_value = {"value": [{"objectId": sha}]}
+            mock_invoke.return_value = {"value": [{"name": "refs/heads/main", "objectId": sha}]}
 
             results = _verify_git(proj_dir, "https://dev.azure.com/myorg", "MyProject",
                                   pat="", n=10, backup_started_at="")
@@ -289,7 +289,7 @@ class TestVerifyGit(unittest.TestCase):
             local_sha = "aaaaabbbbbcccccaaaaabbbbbcccccaaaaabbbbb"
             live_sha  = "111112222233333111112222233333111112222"
             mock_run.return_value = MagicMock(returncode=0, stdout=local_sha + "\n")
-            mock_invoke.return_value = {"value": [{"objectId": live_sha}]}
+            mock_invoke.return_value = {"value": [{"name": "refs/heads/main", "objectId": live_sha}]}
 
             results = _verify_git(proj_dir, "https://dev.azure.com/myorg", "MyProject",
                                   pat="", n=10, backup_started_at="")

@@ -1,5 +1,15 @@
 # Installation & Prerequisites
 
+<!--@include: ../parts/beta.md-->
+
+## Before You Install
+
+1. Pick a small project to start with.
+2. Review the code if your workplace needs it.
+3. Make a read-only token. It can read **every** project you can see, not only the test one.
+4. Keep your current backup running.
+5. Plan to run and look after it yourself.
+
 ## Requirements
 
 | Requirement | Version |
@@ -7,6 +17,7 @@
 | Python | >= 3.9 |
 | Azure CLI | >= 2.30 |
 | Azure DevOps CLI extension | Auto-installed if missing |
+| Git LFS | Needed only if a repository uses it |
 | Git | Any recent version |
 
 There are **no external Python dependencies**. The tool uses only the Python standard library.
@@ -53,5 +64,7 @@ python --version    # Should be >= 3.9
 ```
 
 ## Next Steps
+
+Follow [the first test](./testing#a-first-test), then [tell us what happened](./testing#tell-us-what-happened).
 
 Once your environment is ready, [configure authentication](./authentication) to connect to your Azure DevOps organisation.

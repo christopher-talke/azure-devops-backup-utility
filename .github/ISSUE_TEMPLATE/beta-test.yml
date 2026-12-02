@@ -1,0 +1,46 @@
+name: Beta test result
+description: Tell us what worked or what broke. Both help.
+title: "Beta test: "
+body:
+  - type: markdown
+    attributes:
+      value: "**This is not a support service. You may not get a reply or a fix.**\n\n**This report is public.** Remove tokens, names, email addresses, web addresses and private project names. Do not attach a backup. For a security problem, do not give details here."
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options: [It worked, It partly worked, It failed, Data was missing or wrong]
+    validations:
+      required: true
+  - type: textarea
+    id: tested
+    attributes:
+      label: What did you test?
+      description: For example repositories, work items, restore, dashboard or alerts. Include rough sizes.
+    validations:
+      required: true
+  - type: textarea
+    id: checked
+    attributes:
+      label: How did you check it?
+      description: For example, compared counts or cloned a saved repository.
+  - type: textarea
+    id: errors
+    attributes:
+      label: Errors
+      description: Remove anything private first.
+      render: text
+  - type: input
+    id: setup
+    attributes:
+      label: Your setup
+      description: Operating system, and Python, Azure CLI and tool versions.
+    validations:
+      required: true
+  - type: checkboxes
+    id: clean
+    attributes:
+      label: Privacy
+      options:
+        - label: I removed private information.
+          required: true

@@ -2,11 +2,11 @@
 
 ## Pagination
 
-All `az devops invoke` API calls automatically handle continuation tokens. If a response includes a `continuationToken`, subsequent pages are fetched and merged into a single result set (up to 100 pages by default). This prevents silent data truncation for large organisations with many users, repositories, work items, or other entities.
+The tool reads every list to the last page. If a list is too long to finish, the run reports an error instead of saving part of it.
 
 ## Throttling and Retries
 
-- All API calls use exponential backoff with jitter (default: 5 retries)
+- All API calls use exponential backoff with jitter (3 attempts)
 - HTTP 429 and 5xx errors trigger automatic retry with increasing delay
 - Use `--max-items` to cap per-entity exports for CI-friendly runs
 - Large organisations: consider backing up subsets of projects with `--projects`
@@ -16,6 +16,7 @@ All `az devops invoke` API calls automatically handle continuation tokens. If a 
 When `--since` is provided with an ISO timestamp:
 
 - **Work items**: the WIQL query filters by `[System.ChangedDate] >= '{since}'`
+- **Pull requests**: active ones, or those created or closed since the date
 - **Pipeline runs**: the build index query uses the `minTime` parameter
 
 Other entity types are always fetched in full regardless of the `--since` value.
@@ -34,4 +35,5 @@ Other entity types are always fetched in full regardless of the `--since` value.
 |------|---------|
 | `0` | Success - backup completed without errors |
 | `1` | Backup errors - some entities could not be backed up (or `--fail-fast` triggered) |
-| `2` | Verification failures - `--verify` found discrepancies |
+| `2` | Bad configuration, or `--verify` found a problem |
+| `130` | Interrupted |
