@@ -1,4 +1,4 @@
 # azure-functions 2.x needs Python 3.13+, so stay on 1.x until the Function App runtime moves.
 azure-functions>=1.21.0,<2
 azure-storage-blob>=12.24.0,<13
-azure-identity>=1.19.0,<2
+azure-identity>=1.27.0,<2
