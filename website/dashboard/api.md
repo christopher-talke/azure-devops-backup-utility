@@ -32,4 +32,6 @@ Lists return `{"total": 900, "rows": [...]}`. Add `refresh=1` to skip the five-m
 | Warning | Any other errors, 20% smaller than usual, a project disappeared, checks could not run, or `--max-items` was used |
 | Healthy | None of these |
 
+"Healthy" does not prove that a restore will work, so [test a restore](../guide/restore) now and then.
+
 "Usual" is the middle value of the last five finished backups with the same settings.
