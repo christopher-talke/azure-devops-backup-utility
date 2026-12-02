@@ -5,3 +5,6 @@ local.settings.json
 *.pyc
 .git/
 .gitignore
+frontend/demo.html
+frontend/demo-data.js
+preview.png

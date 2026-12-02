@@ -1,5 +1,7 @@
 # ADO Backup Dashboard
 
+> **Early access beta**, provided without guarantees or support. [Help test it](../website/guide/testing.md).
+
 A lightweight Azure Function that reads backup metadata from Azure Blob Storage and presents it in a simple web UI. 
 
 Administrators can quickly review backup health, errors, inventory, and verification results without downloading or decompressing archives.
@@ -8,9 +10,9 @@ The dashboard is **read-only and informational only** - it reads `_indexes/` met
 
 ## Prerequisites
 
-- Python 3.9+
+- Python 3.10+
 - [Azure Functions Core Tools v4](https://learn.microsoft.com/en-us/azure/azure-functions/functions-run-local)
-- An Azure Storage Account with a blob container containing backups uploaded by `azure-pipelines-blob-storage.yml`
+- An Azure Storage Account with a blob container containing backups uploaded by one of the blob storage examples
 
 ## Setup
 
@@ -51,13 +53,17 @@ The dashboard is **read-only and informational only** - it reads `_indexes/` met
 | `AZURE_STORAGE_ACCOUNT_URL` | Storage account URL for managed identity auth | Alternative to connection string |
 | `AZURE_STORAGE_CONTAINER` | Blob container name | No (default: `ado-backups`) |
 
+For email, Teams and webhook alerts, see [Alerts](../website/dashboard/alerts.md).
+
+The Function App also needs its own storage (`AzureWebJobsStorage`), where it remembers sent alerts.
+
 When `AZURE_STORAGE_ACCOUNT_URL` is set instead of a connection string, the function uses `DefaultAzureCredential` (managed identity, az CLI login, etc.).
 
 ## Pipeline Compatibility
 
 The dashboard reads `_indexes/` metadata that is uploaded as raw blobs alongside the compressed backup archive. 
 
-The updated `examples/azure-pipelines-blob-storage.yml` handles this automatically - it uploads `_indexes/` files first, then the `.tar.gz` archive.
+The `examples/azure-pipelines-blob-storage.yml` handles this automatically - it uploads `_indexes/` files first, then the `.tar.gz` archive.
 
 Expected blob storage layout:
 
@@ -74,19 +80,13 @@ ado-backups/
 
 ## API Endpoints
 
-| Method | Route | Description |
-|--------|-------|-------------|
-| GET | `/api/backups` | List all backup runs (supports `?limit=` and `?offset=`) |
-| GET | `/api/backups/{id}/manifest` | Full manifest for a backup run |
-| GET | `/api/backups/{id}/errors` | Errors as JSON array (supports `?limit=`) |
-| GET | `/api/backups/{id}/inventory` | Inventory entries (supports `?category=` filter) |
-| GET | `/api/backups/{id}/verification` | Verification report (404 if absent) |
+See [the API reference](../website/dashboard/api.md).
 
-The `{id}` parameter is the backup prefix path, URL-encoded (e.g., `dev.azure.com%2Fmyorg%2F20260410T020000Z`).
+To try the page with made-up data, open `frontend/demo.html`.
 
 ## Deployment to Azure
 
-1. Create a Function App (Python 3.9+, Consumption or App Service plan).
+1. Create a Function App (Python 3.10+, Consumption or App Service plan).
 
 2. Deploy:
 
@@ -107,10 +107,10 @@ The `{id}` parameter is the backup prefix path, URL-encoded (e.g., `dev.azure.co
 
 ## Authentication
 
-The dashboard itself does not implement authentication, the minimum recommendation is to enable **Azure AD Easy Auth** on the Function App:
+The dashboard refuses every request until App Service authentication (Easy Auth) is on and the user has signed in. Set it up and choose who is allowed **before** you share the link:
 
 1. In the Azure portal, go to the Function App -> Authentication.
 2. Add an identity provider (Microsoft Entra ID).
 3. Configure your allowed tenant and user/group restrictions as needed.
 
-This ensures only authorised users within your organisation can access the dashboard.
+Then check it yourself: sign out, and try with a user who should be refused.

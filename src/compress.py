@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import shutil
 import tarfile
+import tempfile
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -85,4 +86,15 @@ def compress_all(base_dir: Path) -> Path:
     Creates ``{base_dir}.tar.gz`` alongside *base_dir* and removes the
     original directory.
     """
-    return compress_directory(base_dir, base_dir.parent / f"{base_dir.name}.tar.gz")
+    archive = base_dir.parent / f"{base_dir.name}.tar.gz"
+    indexes = base_dir / "_indexes"
+    if not indexes.is_dir():
+        return compress_directory(base_dir, archive)
+    # Keep _indexes/ readable beside the archive; the dashboard needs it.
+    with tempfile.TemporaryDirectory(dir=base_dir.parent) as tmp:
+        kept = Path(tmp) / "_indexes"
+        shutil.copytree(indexes, kept)
+        result = compress_directory(base_dir, archive)
+        base_dir.mkdir(mode=0o700)
+        shutil.move(str(kept), str(indexes))
+    return result

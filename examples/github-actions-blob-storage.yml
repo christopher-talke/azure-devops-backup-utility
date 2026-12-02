@@ -43,29 +43,18 @@ jobs:
           export PYTHONPATH=src
           python src/cli.py \
             --output-dir "${{ github.workspace }}/ado-backup" \
-            --compress all \
-            --max-items 500
+            --compress all
 
       - name: Upload backup to Azure Blob Storage
+        if: ${{ !cancelled() }} # keep partial backups
         env:
           AZURE_STORAGE_KEY: ${{ secrets.AZURE_STORAGE_KEY }}
         run: |
-          ARCHIVE=$(find "${{ github.workspace }}/ado-backup" -name '*.tar.gz' | head -1)
-          DATESTAMP=$(date -u +%Y%m%dT%H%M%SZ)
-          if [ -n "$ARCHIVE" ]; then
-            az storage blob upload \
-              --account-name "${{ secrets.AZURE_STORAGE_ACCOUNT }}" \
-              --container-name "${{ secrets.AZURE_STORAGE_CONTAINER }}" \
-              --account-key "$AZURE_STORAGE_KEY" \
-              --name "${DATESTAMP}/$(basename "$ARCHIVE")" \
-              --file "$ARCHIVE" \
-              --overwrite
-          else
-            az storage blob upload-batch \
-              --account-name "${{ secrets.AZURE_STORAGE_ACCOUNT }}" \
-              --destination "${{ secrets.AZURE_STORAGE_CONTAINER }}" \
-              --account-key "$AZURE_STORAGE_KEY" \
-              --source "${{ github.workspace }}/ado-backup" \
-              --overwrite
-          fi
+          # Keep the folder layout: the dashboard needs {host}/{org}/{timestamp}.
+          az storage blob upload-batch \
+            --account-name "${{ secrets.AZURE_STORAGE_ACCOUNT }}" \
+            --destination "${{ secrets.AZURE_STORAGE_CONTAINER }}" \
+            --account-key "$AZURE_STORAGE_KEY" \
+            --source "${{ github.workspace }}/ado-backup" \
+            --overwrite
           echo "Backup uploaded to Azure Blob Storage"

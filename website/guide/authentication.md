@@ -7,17 +7,17 @@ The tool uses Azure CLI authentication. There are two ways to provide credential
 
 When a token is provided via `AZURE_DEVOPS_EXT_PAT` or `SYSTEM_ACCESSTOKEN`, it is also used for `git clone --mirror` authentication via git config environment variables. The token never appears in process arguments or on-disk git config files.
 
+
 ## Pipeline Identity (Recommended)
 
 When running as an Azure DevOps Pipeline, the pipeline already has an identity: the **Build Service** account. Using `$(System.AccessToken)` feeds this token through the `AZURE_DEVOPS_EXT_PAT` environment variable. No PAT creation or manual rotation is needed.
 
 ### Why Pipeline Identity is Preferred
 
-- Tokens are automatically rotated every pipeline run (24-hour lifetime)
+- Each pipeline job gets its own token
 - Token scope is limited to the pipeline's execution context
 - No shared secrets to create, store, or rotate
-- Eliminates risk of PAT leakage or expiry-related backup failures
-- Audit trail ties every API call to a specific pipeline run
+- No PAT to leak or expire
 
 ### Setup Steps
 
@@ -62,7 +62,7 @@ When running as an Azure DevOps Pipeline, the pipeline already has an identity: 
 | `org` | View instance-level information | Organisation Settings > Permissions |
 
 ::: tip
-The Readers group in most projects already grants the majority of these permissions. You typically only need to explicitly grant feed access (Artifacts) and verify repository-level read permissions.
+The Readers group covers many project permissions. Organisation data and access lists usually need more.
 :::
 
 ## PAT Authentication
@@ -78,12 +78,17 @@ If you cannot use pipeline identity, create a Personal Access Token with the fol
 | Release | Read |
 | Packaging | Read |
 | Graph (Users/Groups) | Read |
-| Security (Permissions) | Read |
 | Service Connections | Read |
 | Variable Groups | Read |
 | Agent Pools | Read |
 | Dashboard | Read |
 | Notifications | Read |
+| Identity | Read |
+| Task Groups | Read |
+
+::: warning Permissions need a stronger token
+Azure DevOps has no read-only Security scope. **Security (manage)** can also *change* permissions. We suggest `--exclude permissions` unless you accept that.
+:::
 
 Set the PAT as an environment variable:
 

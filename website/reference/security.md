@@ -1,11 +1,11 @@
 # Security & Redaction
 
-All backup scopes pass API data through the redaction engine before writing to disk. The tool is designed to prevent accidental credential leakage at every layer.
+Known secret fields in saved JSON are removed. Git history, attachments, package files, logs and free text are saved as they are, and the tool does not encrypt backups. Keep them in private, encrypted storage.
 
 ## Credential Handling
 
-- The PAT is **never** logged, persisted to disk, or passed in process arguments
-- Git clone authentication uses `GIT_CONFIG_COUNT` / `GIT_CONFIG_KEY` / `GIT_CONFIG_VALUE` environment variables with Base64-encoded Basic auth - the PAT never appears in `argv` or on-disk git config
+- The PAT is passed to Git and Azure CLI through environment variables, not command arguments
+- Git clone authentication uses `GIT_CONFIG_COUNT` / `GIT_CONFIG_KEY` / `GIT_CONFIG_VALUE` environment variables with Base64-encoded Basic auth, so it stays out of `argv` and the git config on disk
 - Error messages written to `errors.jsonl` are scrubbed of PAT values before persisting (both at the orchestrator level and within each scope module)
 
 ## Field Redaction
@@ -16,7 +16,7 @@ Fields matching the following names (case-insensitive) are replaced with `***RED
 
 ## Path Redaction
 
-The following dot-separated JSON paths are always redacted:
+The following dot-separated JSON paths are redacted:
 
 - `authorization.parameters`
 - `configuration.value`
@@ -25,6 +25,11 @@ The following dot-separated JSON paths are always redacted:
 ## Contextual Redaction
 
 Objects containing `"isSecret": true` (or `issecret`, `is_secret`) have their `value` field redacted automatically. This catches Azure DevOps variable group secrets where the key name is generic.
+
+## Exceptions
+
+- Access list `token` fields are kept. They name the protected object and are not secrets.
+- Package downloads use HTTPS directly. The PAT is removed when a download moves to another host.
 
 ## Output Hardening
 

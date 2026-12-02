@@ -1,48 +1,34 @@
 # Dashboard API Reference
 
-The dashboard exposes a set of read-only HTTP endpoints for querying backup metadata.
+Every address needs a signed-in user. All are read-only, except the test alert.
 
-## Endpoints
+`{run}` is `{host}/{org}/{timestamp}`, for example `dev.azure.com/myorg/20260410T020000Z`.
 
-| Method | Route | Description |
-|--------|-------|-------------|
-| GET | `/api/backups` | List all backup runs |
-| GET | `/api/backups/{id}/manifest` | Full manifest for a backup run |
-| GET | `/api/backups/{id}/errors` | Errors as JSON array |
-| GET | `/api/backups/{id}/inventory` | Inventory entries |
-| GET | `/api/backups/{id}/verification` | Verification report |
+| Method | Address | Result | Options |
+|---|---|---|---|
+| GET | `/api/overview` | Status of each organisation, and alert setup | |
+| GET | `/api/backups` | Backups, newest first | `limit` (max 200), `offset`, `org`, `status` |
+| GET | `/api/backups/{run}` | One backup | |
+| GET | `/api/backups/{run}/errors` | Errors, and repeated errors grouped | `q`, `category`, `limit`, `offset` |
+| GET | `/api/backups/{run}/inventory` | Saved items | `q`, `category`, `limit`, `offset` |
+| GET | `/api/backups/{run}/verification` | Check results. `exists` is false if none were run | `q`, `status`, `limit`, `offset` |
+| GET | `/api/backups/{run}/changes` | Differences from the previous backup | |
+| POST | `/api/alerts/test` | Sends a test alert. Needs header `X-Requested-With: ado-backup-dashboard` | |
 
-The `{id}` parameter is the backup prefix path, URL-encoded (e.g., `dev.azure.com%2Fmyorg%2F20260410T020000Z`).
+Lists return `{"total": 900, "rows": [...]}`. Add `refresh=1` to skip the five-minute cache.
 
-## Query Parameters
+| Code | Meaning |
+|---|---|
+| 401 | Not signed in, or sign-in is not turned on |
+| 404 | No such backup or file |
+| 502 | Backup storage could not be read |
 
-### `GET /api/backups`
+## How status is decided
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `limit` | integer | Maximum number of runs to return |
-| `offset` | integer | Number of runs to skip (for pagination) |
+| Status | When |
+|---|---|
+| Failed | Unfinished, no summary, no or empty backup files, nothing saved, at least 10% of items had errors, a check did not match, or overdue |
+| Warning | Any other errors, 20% smaller than usual, a project disappeared, checks could not run, or `--max-items` was used |
+| Healthy | None of these |
 
-### `GET /api/backups/{id}/errors`
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `limit` | integer | Maximum number of errors to return |
-
-### `GET /api/backups/{id}/inventory`
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `category` | string | Filter inventory entries by category |
-
-### `GET /api/backups/{id}/verification`
-
-Returns `404` if no verification report exists for the given backup run (i.e., `--verify` was not used).
-
-## Response Format
-
-All endpoints return JSON. The backup list endpoint returns an array of backup run summaries with entity counts and error counts. Detail endpoints return the raw content of the corresponding `_indexes/` file.
-
-## Static Frontend
-
-The dashboard also serves a static web UI at the root URL (`/`). The frontend is plain HTML, CSS, and JavaScript - no build step required. The source files are in `dashboard/frontend/`.
+"Usual" is the middle value of the last five finished backups with the same settings.

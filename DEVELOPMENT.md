@@ -1,5 +1,7 @@
 # Development Guide
 
+> **Early access beta.** Automated tests use sample data, so real-world results are welcome. [Help test it](website/guide/testing.md).
+
 This document covers development setup, project structure, testing, and contribution guidelines for the Azure DevOps Backup Utility.
 
 ## Getting Started
@@ -99,7 +101,7 @@ The `BackupConfig` dataclass in `src/config.py` holds the merged result. Validat
 8. Writes inventory, manifest, and error files
 9. Runs compression if configured
 
-Each scope call is wrapped in `_safe_call` which catches exceptions unless `--fail-fast` is set, allowing partial backups to complete even if individual scopes fail.
+Each scope call is wrapped in `_safe_call` which catches exceptions unless `--fail-fast` is set, so the rest of the backup can continue. The run still ends with an error.
 
 ### Scope Modules
 
@@ -149,12 +151,12 @@ All log output is directed to stderr, keeping stdout clean for programmatic cons
 
 To add a new scope (e.g., `wikis`):
 
-1. Create `src/scopes/wikis.py` with a `backup_wikis(paths, project, cfg, inventory)` function
+1. Create `src/scopes/wikis.py` with a `backup_wikis(paths, inventory, org_url, project_name, *, pat, dry_run, ...)` function
 2. Add `"wikis"` to `ALL_COMPONENTS` in `src/config.py`
 3. Add path helpers to `src/paths.py` (e.g., `wikis_dir()`)
 4. Call the new scope from `src/orchestrator.py` inside the project loop
-5. Add tests in `tests/test_wikis.py`
-6. Update the feature support tables in `README.md`
+5. Add tests to `tests/test_contract.py`
+6. Update the table in `website/reference/components.md`
 
 ### Scope Implementation Checklist
 

@@ -1,380 +1,325 @@
-/* ADO Backup Dashboard - vanilla JS, no dependencies */
-
+/* Backup dashboard. Plain JavaScript, no dependencies. */
 (function () {
   "use strict";
 
-  var state = {
-    backups: [],
-    selectedId: null,
-  };
+  var main = document.getElementById("main");
+  var live = document.getElementById("live");
+  var view = 0;        // goes up on every page change, so late answers are ignored
+  var fresh = false;   // true when Refresh was pressed
 
-  // -----------------------------------------------------------------------
-  // Utilities
-  // -----------------------------------------------------------------------
+  // ---- helpers ----------------------------------------------------------
 
-  function escapeHtml(str) {
-    var div = document.createElement("div");
-    div.appendChild(document.createTextNode(String(str)));
-    return div.innerHTML;
+  // Text always goes in as text, so backup names can never run as code.
+  function el(tag, attrs) {
+    var node = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      if (k === "onclick" || k === "oninput" || k === "onchange") node[k] = attrs[k];
+      else if (attrs[k] != null && attrs[k] !== false) node.setAttribute(k, attrs[k]);
+    });
+    for (var i = 2; i < arguments.length; i++) add(node, arguments[i]);
+    return node;
   }
-
-  function fmtTimestamp(iso) {
-    if (!iso) return "-";
-    // Parse ISO and display as local date+time in a readable form.
-    try {
-      var d = new Date(iso);
-      return d.toLocaleString(undefined, {
-        year: "numeric", month: "short", day: "numeric",
-        hour: "2-digit", minute: "2-digit"
-      });
-    } catch (e) { return iso; }
+  function add(node, child) {
+    if (child == null || child === false) return;
+    if (Array.isArray(child)) child.forEach(function (c) { add(node, c); });
+    else node.append(child.nodeType ? child : String(child));
   }
-
-  function fmtDuration(seconds) {
-    if (!seconds && seconds !== 0) return "-";
-    var s = Math.round(seconds);
+  function put(node) {
+    node.replaceChildren();
+    for (var i = 1; i < arguments.length; i++) add(node, arguments[i]);
+  }
+  function num(n) { return Number(n || 0).toLocaleString(); }
+  function plural(n, word) { return num(n) + " " + word + (n === 1 ? "" : "s"); }
+  function size(n) {
+    var u = ["B", "KB", "MB", "GB", "TB"], i = 0;
+    while (n >= 1024 && i < 4) { n /= 1024; i++; }
+    return (i && n < 10 ? n.toFixed(1) : Math.round(n)) + " " + u[i];
+  }
+  function took(s) {
+    if (s == null) return "-";
+    s = Math.round(s);
     if (s < 60) return s + "s";
-    var m = Math.floor(s / 60), rem = s % 60;
-    return m + "m " + rem + "s";
+    if (s < 3600) return Math.floor(s / 60) + "m " + (s % 60) + "s";
+    return Math.floor(s / 3600) + "h " + Math.floor((s % 3600) / 60) + "m";
+  }
+  function stampDate(t) {
+    return new Date(t.replace(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/, "$1-$2-$3T$4:$5:$6Z"));
+  }
+  // Every time on the page is local time.
+  function date(d) {
+    if (!(d instanceof Date)) d = new Date(d);
+    return isNaN(d) ? "-" : d.toLocaleString(undefined,
+      { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  }
+  function ago(hours) {
+    if (hours == null) return "never";
+    var n = hours < 48 ? Math.floor(hours) : Math.floor(hours / 24);
+    return n < 1 ? "less than an hour ago" : plural(n, hours < 48 ? "hour" : "day") + " ago";
+  }
+  var LABEL = { healthy: "✓ Healthy", warning: "⚠ Warning", failed: "✕ Failed" };
+  function pill(s) { return el("span", { "class": "pill " + s }, LABEL[s] || s); }
+  function runPath(r) { return [r.host, r.org, r.timestamp].map(encodeURIComponent).join("/"); }
+  function runLink(r, text) { return el("a", { href: "#/run/" + runPath(r) }, text || date(stampDate(r.timestamp))); }
+  function list(items) { return items && items.length ? el("ul", {}, items.map(function (t) { return el("li", {}, t); })) : null; }
+  function table(heads, rows) {
+    return el("div", { "class": "scroll" }, el("table", {},
+      el("thead", {}, el("tr", {}, heads.map(function (h) {
+        return el("th", { scope: "col", "class": h[0] === "#" ? "num" : null }, h.replace(/^#/, ""));
+      }))),
+      el("tbody", {}, rows.map(function (r) {
+        return el("tr", {}, r.map(function (c, i) { return el("td", { "class": heads[i][0] === "#" ? "num" : null }, c); }));
+      }))));
   }
 
-  // Parse "20260410T020000Z" into a readable date.
-  function fmtRunTimestamp(ts) {
-    // ts = YYYYMMDDTHHMMSSZ
-    if (!ts || ts.length < 15) return ts;
-    var y = ts.slice(0,4), mo = ts.slice(4,6), d = ts.slice(6,8);
-    var h = ts.slice(9,11), mi = ts.slice(11,13);
-    return y + "-" + mo + "-" + d + " " + h + ":" + mi + " UTC";
+  function api(path, params, options) {
+    var q = new URLSearchParams();
+    Object.keys(params || {}).forEach(function (k) { if (params[k] !== "" && params[k] != null) q.set(k, params[k]); });
+    if (fresh) q.set("refresh", "1");
+    // A lapsed sign-in must not be sent through a cross-site redirect.
+    return fetch("/api/" + path + (q.toString() ? "?" + q : ""), Object.assign({ redirect: "manual" }, options)).then(function (r) {
+      if (r.type === "opaqueredirect" || r.status === 401) throw new Error("Your sign-in has ended. Reload the page.");
+      return r.json().catch(function () { return {}; }).then(function (data) {
+        if (!r.ok) throw new Error(data.error || "The server replied with error " + r.status);
+        return data;
+      });
+    }, function () { throw new Error("Could not reach the dashboard server"); });
   }
 
-  function api(path) {
-    return fetch(path).then(function (r) {
-      if (!r.ok) return null;
-      return r.json();
-    }).catch(function () { return null; });
-  }
-
-  function statusPill(status) {
-    var cls = "status-" + (status || "skip");
-    return '<span class="status-pill ' + cls + '">' + escapeHtml(status || "–") + "</span>";
-  }
-
-  // -----------------------------------------------------------------------
-  // Sidebar: backup list
-  // -----------------------------------------------------------------------
-
-  function loadBackups() {
-    var list = document.getElementById("backup-list");
-    list.innerHTML = '<div class="list-loading">Loading&hellip;</div>';
-
-    api("/api/backups").then(function (data) {
-      if (!data) {
-        list.innerHTML = '<div class="list-loading">Failed to load backups.</div>';
-        return;
-      }
-      state.backups = data.backups || [];
-      renderBackupList();
+  // Show loading, then the result, or a clear failure. Never an empty "all good".
+  function load(box, what, promise, draw) {
+    var mine = view;
+    box.ask = (box.ask || 0) + 1;
+    var ask = box.ask;
+    put(box, el("p", { "class": "muted" }, "Loading…"));
+    promise.then(function (data) { if (mine === view && ask === box.ask) draw(data); }).catch(function (e) {
+      if (mine !== view || ask !== box.ask) return;
+      put(box, el("div", { "class": "card problem", role: "alert" },
+        el("strong", {}, "Couldn't load " + what), el("p", {}, e.message), el("button", { onclick: route }, "Try again")));
     });
   }
 
-  function renderBackupList() {
-    var container = document.getElementById("backup-list");
-    if (state.backups.length === 0) {
-      container.innerHTML = '<div class="list-loading">No backups found.</div>';
-      return;
+  // A search box, filters and pages over one API list.
+  function pager(box, what, path, opts) {
+    var p = { q: "", offset: 0, limit: 100 }, built = false, timer;
+    var tools = el("div", { "class": "tools" }), body = el("div"), top = el("div");
+    put(box, top, tools, body);
+    function again(reset) {
+      if (reset) p.offset = 0;
+      load(body, what, api(path, p), function (d) {
+        if (!built) { built = true; build(d); }
+        if (p.offset && p.offset >= d.total) { p.offset = 0; return again(); }
+        if (opts.top) put(top, opts.top(d));
+        var end = Math.min(p.offset + p.limit, d.total);
+        put(body, d.total ? opts.draw(d) : el("p", {}, p.q || p.category || p.status || p.org ? "Nothing matches." : opts.empty),
+          d.total > p.limit && el("p", { "class": "tools" },
+            el("button", { disabled: p.offset ? null : "", onclick: function () { p.offset -= p.limit; again(); } }, "Previous"),
+            el("span", {}, num(p.offset + 1) + "–" + num(end) + " of " + num(d.total)),
+            el("button", { disabled: end < d.total ? null : "", onclick: function () { p.offset += p.limit; again(); } }, "Next")));
+        live.textContent = plural(d.total, "result");
+      });
     }
-    container.innerHTML = "";
-    state.backups.forEach(function (b) {
-      var isSelected = b.id === state.selectedId;
-      var dotCls = b.total_errors === 0 ? "dot-ok" : "dot-warn";
-
-      var div = document.createElement("div");
-      div.className = "backup-item" + (isSelected ? " selected" : "");
-      div.setAttribute("role", "button");
-      div.setAttribute("tabindex", "0");
-      div.innerHTML =
-        '<div class="run-title">' +
-          '<span class="run-status-dot ' + dotCls + '"></span>' +
-          escapeHtml(fmtRunTimestamp(b.timestamp)) +
-        "</div>" +
-        '<div class="run-meta">' +
-          '<span class="run-org">' + escapeHtml(b.org) + "</span>" +
-          " &middot; " + b.total_entities.toLocaleString() + " entities" +
-          " &middot; " +
-          (b.total_errors === 0
-            ? '<span class="badge badge-ok">0 errors</span>'
-            : '<span class="badge badge-warn">' + b.total_errors + " error" + (b.total_errors !== 1 ? "s" : "") + "</span>"
-          ) +
-        "</div>";
-
-      div.addEventListener("click", function () { selectBackup(b.id, b); });
-      div.addEventListener("keydown", function (e) {
-        if (e.key === "Enter" || e.key === " ") selectBackup(b.id, b);
+    function build(d) {
+      if (opts.search) tools.append(el("input", { type: "search", placeholder: "Search", "aria-label": "Search " + what,
+        oninput: function () { p.q = this.value; clearTimeout(timer); timer = setTimeout(again, 250, true); } }));
+      (opts.filters || []).forEach(function (f) {
+        var values = f.values || d[f.from] || [];
+        if (values.length < 2) return;
+        tools.append(el("select", { "aria-label": f.label, onchange: function () { p[f.key] = this.value; again(true); } },
+          el("option", { value: "" }, f.label), values.map(function (v) { return el("option", { value: v }, v); })));
       });
-      container.appendChild(div);
-    });
-  }
-
-  function selectBackup(id, b) {
-    state.selectedId = id;
-    renderBackupList();
-
-    // Update content header
-    var backup = b || state.backups.find(function (x) { return x.id === id; }) || {};
-    document.getElementById("content-title").textContent = fmtRunTimestamp(backup.timestamp || "");
-    document.getElementById("content-title").className = ""; // remove empty-state class
-    var sub = document.getElementById("content-subtitle");
-    sub.textContent = backup.org + " · " + backup.host;
-    sub.hidden = false;
-
-    loadSummary(id);
-    switchTab("summary");
-  }
-
-  // -----------------------------------------------------------------------
-  // Pivot tabs
-  // -----------------------------------------------------------------------
-
-  function switchTab(name) {
-    document.querySelectorAll(".pivot-item").forEach(function (btn) {
-      btn.classList.toggle("active", btn.dataset.tab === name);
-    });
-    document.querySelectorAll(".tab-panel").forEach(function (panel) {
-      var active = panel.id === "tab-" + name;
-      panel.classList.toggle("active", active);
-      panel.hidden = !active;
-    });
-
-    if (!state.selectedId) return;
-    if (name === "errors")       loadErrors(state.selectedId);
-    if (name === "inventory")    loadInventory(state.selectedId);
-    if (name === "verification") loadVerification(state.selectedId);
-  }
-
-  document.querySelectorAll(".pivot-item").forEach(function (btn) {
-    btn.addEventListener("click", function () { switchTab(btn.dataset.tab); });
-  });
-
-  // -----------------------------------------------------------------------
-  // Summary tab
-  // -----------------------------------------------------------------------
-
-  function loadSummary(id) {
-    var prompt = document.getElementById("empty-prompt");
-    var content = document.getElementById("summary-content");
-    prompt.style.display = "none";
-    content.hidden = false;
-
-    var strip = document.getElementById("stat-strip");
-    var limitsSection = document.getElementById("limits-section");
-    strip.innerHTML = "<p style='color:var(--text-secondary)'>Loading&hellip;</p>";
-    limitsSection.hidden = true;
-
-    api("/api/backups/" + encodeURIComponent(id) + "/manifest").then(function (m) {
-      if (!m) {
-        strip.innerHTML = "<p style='color:var(--red-fg)'>Failed to load manifest.</p>";
-        return;
-      }
-
-      var errValue = m.total_errors || 0;
-      var stats = [
-        { label: "Started",    value: fmtTimestamp(m.started_at) },
-        { label: "Completed",  value: fmtTimestamp(m.completed_at) },
-        { label: "Duration",   value: fmtDuration(m.duration_seconds) },
-        { label: "Entities",   value: (m.total_entities || 0).toLocaleString() },
-        {
-          label: "Errors",
-          value: errValue.toLocaleString(),
-          valueClass: errValue === 0 ? "value-ok" : "value-error"
-        },
-        { label: "Version",    value: m.version || "-" },
-      ];
-
-      strip.innerHTML = stats.map(function (s) {
-        return '<div class="stat-card">' +
-          '<div class="stat-label">' + escapeHtml(s.label) + "</div>" +
-          '<div class="stat-value ' + (s.valueClass || "") + '">' + escapeHtml(String(s.value)) + "</div>" +
-          "</div>";
-      }).join("");
-
-      // Limits
-      var limits = m.limits_applied || {};
-      var chips = [];
-      if (limits.max_items) chips.push({ label: "Max items", value: limits.max_items });
-      if (limits.since)     chips.push({ label: "Since",     value: limits.since });
-      if (limits.components && limits.components.length) {
-        chips.push({ label: "Components", value: limits.components.join(", ") });
-      }
-
-      if (chips.length > 0) {
-        limitsSection.hidden = false;
-        document.getElementById("limits-content").innerHTML = chips.map(function (c) {
-          return '<span class="limit-chip"><strong>' + escapeHtml(c.label) + ":</strong> " +
-            escapeHtml(String(c.value)) + "</span>";
-        }).join("");
-      }
-
-      // Update errors pivot badge
-      var errBadge = document.getElementById("errors-badge");
-      if (errValue > 0) {
-        errBadge.textContent = errValue > 99 ? "99+" : errValue;
-        errBadge.hidden = false;
-      } else {
-        errBadge.hidden = true;
-      }
-    });
-  }
-
-  // -----------------------------------------------------------------------
-  // Errors tab
-  // -----------------------------------------------------------------------
-
-  function loadErrors(id) {
-    var tbody = document.querySelector("#errors-table tbody");
-    var label = document.getElementById("errors-count-label");
-    tbody.innerHTML = "<tr><td colspan='4' style='color:var(--text-secondary)'>Loading&hellip;</td></tr>";
-    label.textContent = "";
-
-    api("/api/backups/" + encodeURIComponent(id) + "/errors").then(function (errors) {
-      if (!errors || errors.length === 0) {
-        tbody.innerHTML = "<tr><td colspan='4' style='color:var(--text-secondary)'>No errors recorded.</td></tr>";
-        label.textContent = "";
-        return;
-      }
-      label.textContent = errors.length + " error" + (errors.length !== 1 ? "s" : "");
-      tbody.innerHTML = "";
-      errors.forEach(function (e) {
-        var tr = document.createElement("tr");
-        tr.innerHTML =
-          "<td>" + escapeHtml(e.category || "") + "</td>" +
-          "<td class='cell-secondary'>" + escapeHtml(e.name || "") + "</td>" +
-          "<td class='cell-error'>" + escapeHtml(e.error || "") + "</td>" +
-          "<td class='cell-secondary'>" + escapeHtml(fmtTimestamp(e.timestamp)) + "</td>";
-        tbody.appendChild(tr);
-      });
-    });
-  }
-
-  // -----------------------------------------------------------------------
-  // Inventory tab
-  // -----------------------------------------------------------------------
-
-  var _inventoryData = [];
-
-  function loadInventory(id) {
-    var tbody = document.querySelector("#inventory-table tbody");
-    var label = document.getElementById("inventory-count-label");
-    tbody.innerHTML = "<tr><td colspan='5' style='color:var(--text-secondary)'>Loading&hellip;</td></tr>";
-    label.textContent = "";
-
-    api("/api/backups/" + encodeURIComponent(id) + "/inventory").then(function (items) {
-      _inventoryData = items || [];
-      populateCategoryFilter();
-      renderInventory(_inventoryData);
-    });
-  }
-
-  function populateCategoryFilter() {
-    var select = document.getElementById("inventory-filter");
-    var categories = {};
-    _inventoryData.forEach(function (item) {
-      if (item.category) categories[item.category] = true;
-    });
-    select.innerHTML = '<option value="">All</option>';
-    Object.keys(categories).sort().forEach(function (cat) {
-      var opt = document.createElement("option");
-      opt.value = cat;
-      opt.textContent = cat;
-      select.appendChild(opt);
-    });
-  }
-
-  function renderInventory(items) {
-    var tbody = document.querySelector("#inventory-table tbody");
-    var label = document.getElementById("inventory-count-label");
-    if (items.length === 0) {
-      tbody.innerHTML = "<tr><td colspan='5' style='color:var(--text-secondary)'>No inventory entries.</td></tr>";
-      label.textContent = "";
-      return;
     }
-    label.textContent = items.length.toLocaleString() + " item" + (items.length !== 1 ? "s" : "");
-    tbody.innerHTML = "";
-    items.forEach(function (e) {
-      var tr = document.createElement("tr");
-      var sha = e.sha256 ? e.sha256.substring(0, 16) + "…" : "";
-      tr.innerHTML =
-        "<td>" + escapeHtml(e.category || "") + "</td>" +
-        "<td>" + escapeHtml(e.name || "") + "</td>" +
-        "<td>" + (e.count != null ? e.count.toLocaleString() : "") + "</td>" +
-        '<td class="cell-mono" title="' + escapeHtml(e.sha256 || "") + '">' + escapeHtml(sha) + "</td>" +
-        "<td class='cell-secondary'>" + escapeHtml(fmtTimestamp(e.timestamp)) + "</td>";
-      tbody.appendChild(tr);
-    });
+    if (opts.limit) p.limit = opts.limit;
+    again();
   }
 
-  document.getElementById("inventory-filter").addEventListener("change", function () {
-    var val = this.value;
-    renderInventory(val
-      ? _inventoryData.filter(function (e) { return e.category === val; })
-      : _inventoryData
-    );
-  });
+  // ---- home -------------------------------------------------------------
 
-  // -----------------------------------------------------------------------
-  // Verification tab
-  // -----------------------------------------------------------------------
+  function chart(runs) {
+    var NS = "http://www.w3.org/2000/svg", tip = el("p", { id: "tip", "class": "muted" }, "Point at a bar to see details.");
+    function svg(tag, a) { var n = document.createElementNS(NS, tag); Object.keys(a).forEach(function (k) { n.setAttribute(k, a[k]); }); return n; }
+    var W = 720, H = 120, most = Math.max.apply(null, runs.map(function (r) { return r.items; })) || 1;
+    var step = Math.min(W / runs.length, 60), root = svg("svg", { "class": "chart", viewBox: "0 0 " + W + " " + (H + 4), preserveAspectRatio: "xMinYMid meet", role: "group", "aria-label": "Items saved in each backup, oldest first" });
+    root.append(svg("line", { x1: 0, x2: W, y1: H, y2: H }));
+    runs.forEach(function (r, i) {
+      var h = r.items ? Math.max(3, r.items / most * (H - 8)) : 0, w = Math.min(24, step - 2), x = i * step + (step - w) / 2, c = Math.min(4, h, w / 2);
+      var text = date(stampDate(r.timestamp)) + ": " + plural(r.items, "item") + ", " + plural(r.errors, "error") + ", " + LABEL[r.health.status];
+      var a = svg("a", { href: "#/run/" + runPath(r), "aria-label": text });
+      a.append(svg("rect", { "class": "hit", x: i * step, y: 0, width: step, height: H }));
+      a.append(svg("path", { "class": "bar", d: "M" + x + " " + H + "v" + (c - h) + "q0 " + -c + " " + c + " " + -c + "h" + (w - 2 * c) + "q" + c + " 0 " + c + " " + c + "v" + (h - c) + "z" }));
+      a.addEventListener("mouseenter", function () { tip.textContent = text; });
+      a.addEventListener("focus", function () { tip.textContent = text; });
+      root.append(a);
+    });
+    return el("div", { "class": "card" }, root, tip);
+  }
 
-  function loadVerification(id) {
-    var bar    = document.getElementById("verification-summary-bar");
-    var noMsg  = document.getElementById("no-verification-msg");
-    var tbody  = document.querySelector("#verification-table tbody");
-
-    bar.hidden   = true;
-    noMsg.hidden = true;
-    tbody.innerHTML = "<tr><td colspan='6' style='color:var(--text-secondary)'>Loading&hellip;</td></tr>";
-
-    api("/api/backups/" + encodeURIComponent(id) + "/verification").then(function (report) {
-      if (!report) {
-        noMsg.hidden = false;
-        tbody.innerHTML = "";
-        return;
-      }
-
-      // Summary bar
-      var s = report.summary || {};
-      bar.hidden = false;
-      bar.innerHTML =
-        "Verified at: <strong>" + escapeHtml(fmtTimestamp(report.verified_at)) + "</strong>" +
-        "&ensp;" +
-        statusPill("pass") + " " + (s.passed  || 0) +
-        "&ensp;" +
-        statusPill("fail") + " " + (s.failed  || 0) +
-        "&ensp;" +
-        statusPill("skip") + " " + (s.skipped || 0);
-
-      var results = report.results || [];
-      if (results.length === 0) {
-        tbody.innerHTML = "<tr><td colspan='6' style='color:var(--text-secondary)'>No results.</td></tr>";
-        return;
-      }
-      tbody.innerHTML = "";
-      results.forEach(function (r) {
-        var tr = document.createElement("tr");
-        tr.innerHTML =
-          "<td>" + escapeHtml(r.category || "") + "</td>" +
-          "<td class='cell-secondary'>" + escapeHtml(r.project || "") + "</td>" +
-          "<td>" + escapeHtml(r.item || "") + "</td>" +
-          "<td>" + statusPill(r.status) + "</td>" +
-          "<td class='cell-secondary'>" + escapeHtml(r.check || "") + "</td>" +
-          "<td class='cell-secondary'>" + escapeHtml(r.note || "") + "</td>";
-        tbody.appendChild(tr);
+  function home() {
+    document.title = "Backup dashboard";
+    var over = el("div"), hist = el("div"), trend = el("div");
+    put(main, over, trend, el("h2", {}, "Backup history"), hist);
+    load(over, "the backup status", api("overview"), function (d) {
+      document.getElementById("updated").textContent = "Checked " + date(d.generated_at);
+      var orgs = d.organisations, bad = orgs.filter(function (o) { return o.status === "failed"; }).length;
+      var warn = orgs.filter(function (o) { return o.status === "warning"; }).length;
+      var title = !orgs.length ? "No backups found" : bad ? "Your backups need fixing" : warn ? "Your backups need a look" : "Your backups are healthy";
+      put(over, el("h1", {}, title),
+        !orgs.length && el("p", {}, "Nothing was found in storage. Check the container name and that uploads are working."),
+        orgs.map(orgCard), alertCard(d));
+      var paths = orgs.map(function (o) { return o.host + "/" + o.org; });
+      if (paths.length === 1) load(trend, "the trend", api("backups", { limit: 30 }), function (b) {
+        put(trend, b.rows.length > 1 && [el("h2", {}, "Items saved in each backup"), chart(b.rows.slice().reverse())]);
+      });
+      pager(hist, "the backup history", "backups", {
+        limit: 25, empty: "No backups yet.",
+        filters: [{ key: "status", label: "Any status", values: ["healthy", "warning", "failed"] }, { key: "org", label: "All organisations", values: paths }],
+        draw: function (b) {
+          return table(["Backup", "Organisation", "Status", "#Items", "#Errors", "#Size", "#Time taken"], b.rows.map(function (r) {
+            return [runLink(r), r.org, pill(r.health.status), num(r.items), num(r.errors), size(r.data_bytes), took(r.duration_seconds)];
+          }));
+        }
       });
     });
   }
+  function orgCard(o) {
+    return el("section", { "class": "card " + o.status },
+      el("h2", {}, o.org, " ", pill(o.status)),
+      list(o.reasons) || el("p", {}, "Nothing to fix."),
+      el("p", {}, "Latest: ", runLink(o.latest),
+        o.last_good && o.last_good.timestamp !== o.latest.timestamp && [". Last usable: ", runLink(o.last_good)],
+        o.last_good && " (" + ago(o.age_hours) + ")"),
+      list(o.latest.health.notes));
+  }
+  function alertCard(d) {
+    var out = el("div", { role: "status" });
+    var names = d.alerts.map(function (a) { return { email: "email", teams: "Teams", webhook: "webhook" }[a]; });
+    return el("section", { "class": "card" }, el("h3", {}, "Alerts"),
+      el("p", {}, names.length ? "Sent by " + names.join(", ") + "." : "Alerts are off. Nobody will be told if a backup fails."),
+      list(d.alert_problems),
+      names.length > 0 && el("button", { onclick: function () {
+        var b = this; b.disabled = true; put(out, "Sending…");
+        api("alerts/test", {}, { method: "POST", headers: { "X-Requested-With": "ado-backup-dashboard" } }).then(function (r) {
+          put(out, list(Object.keys(r.results).map(function (c) { return c + ": " + (r.results[c] || "sent"); })));
+        }).catch(function (e) { put(out, e.message); }).then(function () { b.disabled = false; });
+      } }, "Send a test alert"), out);
+  }
 
-  // -----------------------------------------------------------------------
-  // Init
-  // -----------------------------------------------------------------------
+  // ---- one backup -------------------------------------------------------
 
-  loadBackups();
+  var TABS = [["", "Summary"], ["errors", "Errors"], ["changes", "Changes"], ["inventory", "Saved items"], ["verification", "Checks"]];
+
+  function run(path, tab) {
+    var head = el("div"), body = el("div");
+    put(main, el("p", {}, el("a", { href: "#/" }, "← All backups")), head);
+    load(head, "this backup", api("backups/" + path), function (r) {
+      document.title = r.org + " " + date(stampDate(r.timestamp));
+      put(head, el("h1", {}, date(stampDate(r.timestamp)), " ", pill(r.health.status)),
+        el("p", { "class": "muted" }, r.org + " · " + r.host + " · " + r.timestamp),
+        el("nav", { "aria-label": "Backup details" }, TABS.map(function (t) {
+          return el("a", { href: "#/run/" + path + (t[0] ? "/" + t[0] : ""), "aria-current": t[0] === tab ? "page" : null },
+            t[1] + (t[0] === "errors" && r.errors ? " (" + num(r.errors) + ")" : ""));
+        })), body);
+      if (!tab) summary(body, r);
+      else if (!r.manifest) put(body, el("p", {}, "This backup has no readable summary, so there are no details to show."));
+      else ({ errors: errors, changes: changes, inventory: inventory, verification: checks })[tab](body, path);
+    });
+  }
+
+  function summary(box, r) {
+    var m = r.manifest || {}, v = r.verification && r.verification.summary;
+    function tile(k, val) { return el("div", { "class": "tile" }, el("span", {}, k), el("b", {}, val)); }
+    put(box, el("div", { "class": "card " + r.health.status },
+        list(r.health.reasons) || el("p", {}, "Nothing to fix."), list(r.health.notes)),
+      el("div", { "class": "tiles" }, tile("Items saved", num(r.items)), tile("Errors", num(r.errors)),
+        tile("Backup size", r.data_files ? size(r.data_bytes) : "No files"), tile("Time taken", took(r.duration_seconds)),
+        tile("Checks passed", v ? num(v.passed) + " of " + num((v.passed || 0) + (v.failed || 0) + (v.errors || 0) + (v.skipped || 0)) : "Not checked")),
+      projects(m));
+  }
+  function projects(m) {
+    var rows = m.summary;
+    if (!rows) return el("p", { "class": "muted" }, "This older backup has no details for each project.");
+    var groups = {};
+    (m.projects || []).forEach(function (p) { groups[" " + p] = []; });
+    rows.forEach(function (r) { (groups[" " + r.project] = groups[" " + r.project] || []).push(r); });
+    return [el("h2", {}, "Each project"), Object.keys(groups).sort().map(function (key) {
+      var g = groups[key], errs = g.reduce(function (a, r) { return a + r.errors; }, 0);
+      var gone = key !== " " && !g.some(function (r) { return r.items; });
+      return el("details", { "class": "card " + (errs || gone ? "warning" : "healthy"), open: errs || gone ? "" : null },
+        el("summary", {}, el("strong", {}, key === " " ? "Whole organisation" : key.slice(1)), " ",
+          gone ? "nothing saved" : errs ? plural(errs, "error") : "no errors"),
+        g.length > 0 && table(["Data", "Result", "#Saved", "#Errors"], g.map(function (r) {
+          return [r.category.replace(/_/g, " "), r.errors ? (r.items ? "⚠ Partly saved" : "✕ Not saved") : "✓ OK", num(r.items), num(r.errors)];
+        })));
+    })];
+  }
+
+  function errors(box, path) {
+    pager(box, "errors", "backups/" + path + "/errors", {
+      search: true, empty: "No errors recorded.", filters: [{ key: "category", label: "All data", from: "categories" }],
+      top: function (d) {
+        return d.groups.length > 0 && [el("h2", {}, "What went wrong"), d.groups.slice(0, 20).map(function (g) {
+          return el("div", { "class": "card" }, el("strong", {}, plural(g.count, "time") + " in " + g.category.replace(/_/g, " ")),
+            el("p", {}, g.example.slice(0, 400)), g.hint && el("p", {}, el("strong", {}, "Try this: "), g.hint),
+            el("p", { "class": "muted" }, "For example: " + g.names.join(", ")));
+        }), el("h2", {}, "Every error")];
+      },
+      draw: function (d) {
+        return table(["Data", "Name", "Error", "Time"], d.rows.map(function (e) { return [e.category, e.name, e.error, date(e.timestamp)]; }));
+      }
+    });
+  }
+  function inventory(box, path) {
+    pager(box, "saved items", "backups/" + path + "/inventory", {
+      search: true, empty: "Nothing was saved.", filters: [{ key: "category", label: "All data", from: "categories" }],
+      draw: function (d) {
+        return table(["Data", "Name", "#Count", "Fingerprint", "Time"], d.rows.map(function (e) {
+          return [e.category, e.name, e.count == null ? "" : num(e.count),
+            e.sha256 ? el("code", { title: e.sha256 }, e.sha256.slice(0, 12)) : "", date(e.timestamp)];
+        }));
+      }
+    });
+  }
+  function checks(box, path) {
+    pager(box, "checks", "backups/" + path + "/verification", {
+      search: true, empty: "This backup was not checked. Add --verify to the backup command.",
+      filters: [{ key: "status", label: "Any result", values: ["pass", "fail", "error", "skip"] }],
+      top: function (d) {
+        var s = d.summary;
+        return s && el("p", {}, plural(s.passed || 0, "check") + " passed, " + num(s.failed) + " failed, " +
+          num(s.errors) + " could not run, " + num(s.skipped) + " skipped.");
+      },
+      draw: function (d) {
+        return table(["Result", "Project", "Data", "Item", "Note"], d.rows.map(function (r) {
+          var kind = { pass: "healthy", fail: "failed", error: "warning" }[r.status] || "none";
+          return [el("span", { "class": "pill " + kind }, r.status), r.project, r.category, r.item, r.note];
+        }));
+      }
+    });
+  }
+  function changes(box, path) {
+    load(box, "changes", api("backups/" + path + "/changes"), function (d) {
+      if (!d.previous) return put(box, el("p", {}, "This is the first backup, so there is nothing to compare."));
+      put(box, el("p", {}, "Compared with ", runLink(d.previous)), [
+        ["removed", "No longer saved"], ["new_errors", "New errors"], ["fixed_errors", "Errors now fixed"], ["added", "New items"]
+      ].map(function (k) {
+        var c = d[k[0]];
+        return el("details", { "class": "card", open: c.total && k[0] !== "added" && k[0] !== "fixed_errors" ? "" : null },
+          el("summary", {}, k[1] + ": " + num(c.total)), list(c.names),
+          c.total > c.names.length && el("p", { "class": "muted" }, "Showing the first " + num(c.names.length) + "."));
+      }));
+    });
+  }
+
+  // ---- addresses --------------------------------------------------------
+
+  function route() {
+    view++;
+    var parts = location.hash.replace(/^#\/?/, "").split("/");
+    if (parts[0] === "run" && parts.length >= 4) {
+      var tab = parts[4] || "";
+      run(parts.slice(1, 4).join("/"), TABS.some(function (t) { return t[0] === tab; }) ? tab : "");
+    } else home();
+  }
+  window.addEventListener("hashchange", function () { fresh = false; route(); main.focus({ preventScroll: true }); window.scrollTo(0, 0); });
+  document.getElementById("refresh").addEventListener("click", function () { fresh = true; route(); fresh = false; });
+  route();
 })();

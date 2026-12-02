@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime
 import logging
+import os
 import signal
 import sys
 import threading
@@ -31,8 +32,13 @@ def _handle_shutdown(signum: int, frame: Any) -> None:
     _shutdown.set()
 
 
+class _FailFast(Exception):
+    """Raised by _safe_call to stop the run when --fail-fast is set."""
+
+
 def run_backup(cfg: BackupConfig) -> int:
     """Execute the full backup and return an exit code (0 = success)."""
+    _shutdown.clear()
     # Register graceful shutdown handlers
     signal.signal(signal.SIGINT, _handle_shutdown)
     if sys.platform != "win32":
@@ -65,6 +71,11 @@ def run_backup(cfg: BackupConfig) -> int:
             len(str(bp.base.resolve())),
         )
 
+    # az reads the PAT from this variable only; the PAT may have come from
+    # SYSTEM_ACCESSTOKEN or a config file.
+    if cfg.pat:
+        os.environ["AZURE_DEVOPS_EXT_PAT"] = cfg.pat
+
     # Ensure Azure DevOps extension
     if not cfg.dry_run:
         try:
@@ -85,12 +96,27 @@ def run_backup(cfg: BackupConfig) -> int:
             logger.error("Organisation backup failed: %s", exc)
             inv.add_error("org", "org", str(exc), pat=cfg.pat)
             if cfg.fail_fast:
-                _write_indexes(bp, inv)
+                _write_indexes(bp, inv, complete=False)
                 return 1
+
+    # Organisation-wide permissions and feeds. Project loops do not repeat these.
+    try:
+        if "permissions" in active:
+            _safe_call(permissions.backup_permissions, bp, inv, cfg.org_url,
+                       dry_run=cfg.dry_run, timeout=cfg.timeout, fail_fast=cfg.fail_fast,
+                       inv=inv, category="permissions", name="organisation", pat=cfg.pat)
+        if "artifacts" in active:
+            _safe_call(artifacts.backup_artifacts, bp, inv, cfg.org_url, "",
+                       dry_run=cfg.dry_run, max_items=cfg.max_items, since=cfg.since,
+                       timeout=cfg.timeout, package_files=cfg.package_files, fail_fast=cfg.fail_fast,
+                       inv=inv, category="artifacts", name="organisation", pat=cfg.pat)
+    except _FailFast:
+        _write_indexes(bp, inv, complete=False)
+        return 1
 
     # Enumerate projects
     project_list: list[dict[str, Any]] = []
-    if any(c in active for c in ("projects", "git", "boards", "pipelines", "permissions",
+    if any(c in active for c in ("projects", "git", "boards", "pipelines",
                                     "pull_requests", "artifacts", "dashboards", "wikis",
                                     "testplans")):
         try:
@@ -102,121 +128,125 @@ def run_backup(cfg: BackupConfig) -> int:
                 if cfg.projects:
                     allowed = {p.lower() for p in cfg.projects}
                     project_list = [p for p in project_list if p.get("name", "").lower() in allowed]
+                    found = {p.get("name", "").lower() for p in project_list}
+                    for missing in sorted(allowed - found):
+                        logger.error("Requested project not found: %s", missing)
+                        inv.add_error("projects", missing, "Requested project not found", pat=cfg.pat)
+                elif not project_list:
+                    inv.add_error("projects", "list", "No projects visible to this account", pat=cfg.pat)
                 logger.info("Found %d project(s) to back up", len(project_list))
         except Exception as exc:
             logger.error("Failed to list projects: %s", exc)
             inv.add_error("projects", "list", str(exc), pat=cfg.pat)
             if cfg.fail_fast:
-                _write_indexes(bp, inv)
+                _write_indexes(bp, inv, complete=False)
                 return 1
 
+    inv.projects = [p.get("name", "unknown") for p in project_list]
+
     # Process each project
-    for proj in project_list:
-        if _shutdown.is_set():
-            logger.warning("Shutdown requested - writing partial indexes and exiting")
-            _write_indexes(bp, inv)
-            return 130
+    try:
+        for proj in project_list:
+            if _shutdown.is_set():
+                logger.warning("Shutdown requested - writing partial indexes and exiting")
+                _write_indexes(bp, inv, complete=False)
+                return 130
 
-        pname = proj.get("name", "unknown")
-        logger.info("Processing project '%s' …", pname)
+            pname = proj.get("name", "unknown")
+            logger.info("Processing project '%s' …", pname)
 
-        if not cfg.dry_run:
-            try:
-                azcli.configure_defaults(cfg.org_url, pname)
-            except Exception as exc:
-                logger.warning("configure_defaults failed for '%s': %s", pname, exc)
+            if not cfg.dry_run:
+                try:
+                    azcli.configure_defaults(cfg.org_url, pname)
+                except Exception as exc:
+                    logger.warning("configure_defaults failed for '%s': %s", pname, exc)
 
-        if "projects" in active:
-            _safe_call(
-                projects.backup_project_metadata,
-                bp, inv, cfg.org_url, pname,
-                dry_run=cfg.dry_run, timeout=cfg.timeout,
-                fail_fast=cfg.fail_fast,
-                inv=inv, category="projects", name=pname, pat=cfg.pat,
-            )
+            if "projects" in active:
+                _safe_call(
+                    projects.backup_project_metadata,
+                    bp, inv, cfg.org_url, pname,
+                    dry_run=cfg.dry_run, timeout=cfg.timeout,
+                    fail_fast=cfg.fail_fast,
+                    inv=inv, category="projects", name=pname, pat=cfg.pat,
+                )
 
-        if "git" in active:
-            _safe_call(
-                git.backup_git,
-                bp, inv, cfg.org_url, pname,
-                dry_run=cfg.dry_run, max_items=cfg.max_items, since=cfg.since, timeout=cfg.timeout,
-                fail_fast=cfg.fail_fast,
-                inv=inv, category="git", name=pname, pat=cfg.pat,
-            )
+            if "git" in active:
+                _safe_call(
+                    git.backup_git,
+                    bp, inv, cfg.org_url, pname,
+                    dry_run=cfg.dry_run, max_items=cfg.max_items, since=cfg.since, timeout=cfg.timeout,
+                    fail_fast=cfg.fail_fast,
+                    inv=inv, category="git", name=pname, pat=cfg.pat,
+                )
 
-        if "boards" in active:
-            _safe_call(
-                boards.backup_boards,
-                bp, inv, cfg.org_url, pname,
-                dry_run=cfg.dry_run, max_items=cfg.max_items, since=cfg.since, timeout=cfg.timeout,
-                fail_fast=cfg.fail_fast,
-                inv=inv, category="boards", name=pname, pat=cfg.pat,
-            )
+            if "boards" in active:
+                _safe_call(
+                    boards.backup_boards,
+                    bp, inv, cfg.org_url, pname,
+                    dry_run=cfg.dry_run, max_items=cfg.max_items, since=cfg.since, timeout=cfg.timeout,
+                    fail_fast=cfg.fail_fast,
+                    inv=inv, category="boards", name=pname, pat=cfg.pat,
+                )
 
-        if "pipelines" in active:
-            _safe_call(
-                pipelines.backup_pipelines,
-                bp, inv, cfg.org_url, pname,
-                dry_run=cfg.dry_run, max_items=cfg.max_items, since=cfg.since, timeout=cfg.timeout,
-                fail_fast=cfg.fail_fast,
-                inv=inv, category="pipelines", name=pname, pat=cfg.pat,
-            )
+            if "pipelines" in active:
+                _safe_call(
+                    pipelines.backup_pipelines,
+                    bp, inv, cfg.org_url, pname,
+                    dry_run=cfg.dry_run, max_items=cfg.max_items, since=cfg.since, timeout=cfg.timeout,
+                    fail_fast=cfg.fail_fast,
+                    inv=inv, category="pipelines", name=pname, pat=cfg.pat,
+                )
 
-        if "permissions" in active:
-            _safe_call(
-                permissions.backup_permissions,
-                bp, inv, cfg.org_url, pname,
-                dry_run=cfg.dry_run, timeout=cfg.timeout,
-                fail_fast=cfg.fail_fast,
-                inv=inv, category="permissions", name=pname, pat=cfg.pat,
-            )
+            if "pull_requests" in active:
+                _safe_call(
+                    pull_requests.backup_pull_requests,
+                    bp, inv, cfg.org_url, pname,
+                    dry_run=cfg.dry_run, max_items=cfg.max_items, since=cfg.since, timeout=cfg.timeout,
+                    fail_fast=cfg.fail_fast,
+                    inv=inv, category="pull_requests", name=pname, pat=cfg.pat,
+                )
 
-        if "pull_requests" in active:
-            _safe_call(
-                pull_requests.backup_pull_requests,
-                bp, inv, cfg.org_url, pname,
-                dry_run=cfg.dry_run, max_items=cfg.max_items, since=cfg.since, timeout=cfg.timeout,
-                fail_fast=cfg.fail_fast,
-                inv=inv, category="pull_requests", name=pname, pat=cfg.pat,
-            )
+            if "artifacts" in active:
+                _safe_call(
+                    artifacts.backup_artifacts,
+                    bp, inv, cfg.org_url, pname,
+                    package_files=cfg.package_files,
+                    dry_run=cfg.dry_run, max_items=cfg.max_items, since=cfg.since, timeout=cfg.timeout,
+                    fail_fast=cfg.fail_fast,
+                    inv=inv, category="artifacts", name=pname, pat=cfg.pat,
+                )
 
-        if "artifacts" in active:
-            _safe_call(
-                artifacts.backup_artifacts,
-                bp, inv, cfg.org_url, pname,
-                dry_run=cfg.dry_run, max_items=cfg.max_items, since=cfg.since, timeout=cfg.timeout,
-                fail_fast=cfg.fail_fast,
-                inv=inv, category="artifacts", name=pname, pat=cfg.pat,
-            )
+            if "dashboards" in active:
+                _safe_call(
+                    dashboards.backup_dashboards,
+                    bp, inv, cfg.org_url, pname,
+                    dry_run=cfg.dry_run, timeout=cfg.timeout,
+                    fail_fast=cfg.fail_fast,
+                    inv=inv, category="dashboards", name=pname, pat=cfg.pat,
+                )
 
-        if "dashboards" in active:
-            _safe_call(
-                dashboards.backup_dashboards,
-                bp, inv, cfg.org_url, pname,
-                dry_run=cfg.dry_run, timeout=cfg.timeout,
-                fail_fast=cfg.fail_fast,
-                inv=inv, category="dashboards", name=pname, pat=cfg.pat,
-            )
+            if "wikis" in active:
+                _safe_call(
+                    wikis.backup_wikis,
+                    bp, inv, cfg.org_url, pname,
+                    dry_run=cfg.dry_run, max_items=cfg.max_items, since=cfg.since, timeout=cfg.timeout,
+                    fail_fast=cfg.fail_fast,
+                    inv=inv, category="wikis", name=pname, pat=cfg.pat,
+                )
 
-        if "wikis" in active:
-            _safe_call(
-                wikis.backup_wikis,
-                bp, inv, cfg.org_url, pname,
-                dry_run=cfg.dry_run, max_items=cfg.max_items, since=cfg.since, timeout=cfg.timeout,
-                fail_fast=cfg.fail_fast,
-                inv=inv, category="wikis", name=pname, pat=cfg.pat,
-            )
+            if "testplans" in active:
+                _safe_call(
+                    testplans.backup_testplans,
+                    bp, inv, cfg.org_url, pname,
+                    dry_run=cfg.dry_run, max_items=cfg.max_items, since=cfg.since, timeout=cfg.timeout,
+                    fail_fast=cfg.fail_fast,
+                    inv=inv, category="testplans", name=pname, pat=cfg.pat,
+                )
+    except _FailFast:
+        _write_indexes(bp, inv, complete=False)
+        return 1
 
-        if "testplans" in active:
-            _safe_call(
-                testplans.backup_testplans,
-                bp, inv, cfg.org_url, pname,
-                dry_run=cfg.dry_run, max_items=cfg.max_items, since=cfg.since, timeout=cfg.timeout,
-                fail_fast=cfg.fail_fast,
-                inv=inv, category="testplans", name=pname, pat=cfg.pat,
-            )
-
-    _write_indexes(bp, inv)
+    _write_indexes(bp, inv, complete=not _shutdown.is_set())
 
     # Verification (optional)
     verify_exit = 0
@@ -225,6 +255,8 @@ def run_backup(cfg: BackupConfig) -> int:
             from verify import verify_backup
             report = verify_backup(bp.base, cfg.org_url, pat=cfg.pat, samples=cfg.verify_samples)
             s = report.summary
+            if s["errors"] > 0:
+                verify_exit = 2
             logger.info(
                 "Verification: %d passed, %d failed, %d skipped, %d errors",
                 s["passed"], s["failed"], s["skipped"], s["errors"],
@@ -240,8 +272,9 @@ def run_backup(cfg: BackupConfig) -> int:
             verify_exit = 2
 
     # Compression
+    compress_ok = True
     if cfg.compress and not cfg.dry_run:
-        _run_compression(cfg.compress, bp)
+        compress_ok = _run_compression(cfg.compress, bp)
 
     # Summary
     logger.info("=" * 60)
@@ -250,7 +283,9 @@ def run_backup(cfg: BackupConfig) -> int:
         logger.warning("Errors occurred – see %s", bp.errors_file())
     logger.info("Output: %s", bp.base)
 
-    backup_exit = 1 if inv.errors else 0
+    if _shutdown.is_set():
+        return 130
+    backup_exit = 1 if inv.errors or not compress_ok else 0
     return max(backup_exit, verify_exit)
 
 
@@ -264,18 +299,18 @@ def _safe_call(func: Any, *args: Any, fail_fast: bool = False, inv: Inventory | 
         if inv:
             inv.add_error(category, name, str(exc), pat=pat)
         if fail_fast:
-            raise
+            raise _FailFast(str(exc)) from exc
 
 
-def _write_indexes(bp: BackupPaths, inv: Inventory) -> None:
+def _write_indexes(bp: BackupPaths, inv: Inventory, *, complete: bool) -> None:
     """Write manifest, inventory, and errors files."""
     try:
-        inv.write(bp.inventory_file(), bp.manifest_file(), bp.errors_file())
+        inv.write(bp.inventory_file(), bp.manifest_file(), bp.errors_file(), complete=complete)
     except Exception as exc:
         logger.error("Failed to write indexes: %s", exc)
 
 
-def _run_compression(mode: str, bp: BackupPaths) -> None:
+def _run_compression(mode: str, bp: BackupPaths) -> bool:
     """Apply compression based on the selected mode."""
     try:
         if mode == "repos":
@@ -289,3 +324,5 @@ def _run_compression(mode: str, bp: BackupPaths) -> None:
             logger.info("Compressed entire backup → %s", archive)
     except Exception as exc:
         logger.error("Compression failed: %s", exc)
+        return False
+    return True

@@ -6,119 +6,73 @@ import logging
 from typing import Any
 
 import azcli
-import redact
-import writers
+from export import Exporter
 from inventory import Inventory
-from paths import BackupPaths
+from paths import BackupPaths, safe_name
 
 logger = logging.getLogger(__name__)
 
 
 def list_projects(org_url: str, *, timeout: int = 120) -> list[dict[str, Any]]:
-    """Return the list of projects in the organisation."""
-    data = azcli.az("devops", "project", "list", org_url=org_url, timeout=timeout)
-    if isinstance(data, dict):
-        return data.get("value", [])
-    return data if isinstance(data, list) else []
+    """Return every usable project in the organisation."""
+    found: list[dict[str, Any]] = []
+    token = ""
+    while True:
+        extra = ["--continuation-token", str(token)] if token else []
+        data = azcli.az("devops", "project", "list", "--state-filter", "wellFormed", *extra,
+                        org_url=org_url, timeout=timeout)
+        if isinstance(data, list):
+            return found + data
+        if not isinstance(data, dict):
+            raise azcli.AzCliError("Project list was not valid JSON")
+        found.extend(data.get("value", []))
+        token = data.get("continuationToken")
+        if not token:
+            return found
 
 
-def backup_project_metadata(
-    paths: BackupPaths,
-    inventory: Inventory,
-    org_url: str,
-    project_name: str,
-    *,
-    pat: str = "",
-    dry_run: bool = False,
-    timeout: int = 120,
-) -> None:
-    """Export project metadata: project properties, teams, areas, iterations, permissions."""
-    logger.info("Backing up metadata for project '%s' …", project_name)
-    meta_dir = paths.metadata_dir(project_name)
-
-    # Project properties
-    _export_project(paths, inventory, org_url, project_name, meta_dir, dry_run=dry_run, pat=pat, timeout=timeout)
-    # Teams
-    _export_invoke(paths, inventory, org_url, project_name, meta_dir, dry_run=dry_run, pat=pat, timeout=timeout,
-                   label="teams", area="core", resource="teams", list_key="value")
-    # Areas
-    _export_invoke(paths, inventory, org_url, project_name, meta_dir, dry_run=dry_run, pat=pat, timeout=timeout,
-                   label="areas", area="wit", resource="classificationNodes",
-                   route_parameters={"structureGroup": "areas"},
-                   query_parameters={"$depth": "10"})
-    # Iterations
-    _export_invoke(paths, inventory, org_url, project_name, meta_dir, dry_run=dry_run, pat=pat, timeout=timeout,
-                   label="iterations", area="wit", resource="classificationNodes",
-                   route_parameters={"structureGroup": "iterations"},
-                   query_parameters={"$depth": "10"})
-    # Project-level permissions/ACL
-    _export_invoke(paths, inventory, org_url, project_name, meta_dir, dry_run=dry_run, pat=pat, timeout=timeout,
-                   label="permissions_acl", area="security", resource="accesscontrollists")
+def list_teams(org_url: str, project: str, *, timeout: int = 120) -> list[dict[str, Any]]:
+    """Return every team in a project."""
+    # ``invoke core teams`` resolves to the organisation-wide route, so use the
+    # native command, which is limited to one project.
+    teams: list[dict[str, Any]] = []
+    while True:
+        batch = azcli.az("devops", "team", "list", "--top", "100", "--skip", str(len(teams)),
+                         org_url=org_url, project=project, timeout=timeout)
+        if not isinstance(batch, list):
+            raise azcli.AzCliError("Team list was not valid JSON")
+        teams.extend(batch)
+        if len(batch) < 100:
+            return teams
 
 
-def _export_project(
-    paths: BackupPaths,
-    inventory: Inventory,
-    org_url: str,
-    project_name: str,
-    meta_dir: Any,
-    *,
-    dry_run: bool,
-    pat: str = "",
-    timeout: int = 120,
-) -> None:
+def backup_project_metadata(paths: BackupPaths, inventory: Inventory, org_url: str, project_name: str,
+                            *, pat: str = "", dry_run: bool = False, timeout: int = 120) -> None:
+    """Export project properties, teams, members, areas and iterations."""
     if dry_run:
-        logger.info("[DRY-RUN] Would export project.json for %s", project_name)
+        logger.info("[DRY-RUN] Would export metadata for %s", project_name)
         return
+    ex = Exporter(inventory, "projects", org_url, project_name, pat=pat, timeout=timeout)
+    meta = paths.metadata_dir(project_name)
+    project_id = ""
     try:
-        data = azcli.az("devops", "project", "show", "--project", project_name, org_url=org_url, timeout=timeout)
-        out_path = meta_dir / "project.json"
-        writers.write_json(out_path, redact.redact(data))
-        inventory.add("project", project_name, str(out_path))
-        logger.info("Exported project metadata for '%s'", project_name)
+        project = azcli.az("devops", "project", "show", "--project", project_name,
+                           org_url=org_url, timeout=timeout)
+        project_id = project.get("id", "")
+        ex.save("project", meta / "project.json", project)
     except Exception as exc:
-        logger.warning("Failed to export project metadata for '%s': %s", project_name, exc)
-        inventory.add_error("project", project_name, str(exc), pat=pat)
-
-
-def _export_invoke(
-    paths: BackupPaths,
-    inventory: Inventory,
-    org_url: str,
-    project_name: str,
-    meta_dir: Any,
-    *,
-    dry_run: bool,
-    pat: str = "",
-    timeout: int = 120,
-    label: str,
-    area: str,
-    resource: str,
-    list_key: str = "",
-    route_parameters: dict[str, str] | None = None,
-    query_parameters: dict[str, str] | None = None,
-) -> None:
-    filename = f"{label}.json"
-    if dry_run:
-        logger.info("[DRY-RUN] Would export %s for %s", filename, project_name)
+        ex.error("project", exc)
+    for group in ("areas", "iterations"):
+        ex.export(group, meta / f"{group}.json", "wit", "classificationNodes",
+                  route_parameters={"structureGroup": group}, query_parameters={"$depth": "20"})
+    try:
+        teams = list_teams(org_url, project_name, timeout=timeout)
+        ex.save("teams", meta / "teams.json", teams)
+    except Exception as exc:
+        ex.error("teams", exc)
         return
-    try:
-        data = azcli.invoke(
-            area, resource,
-            org_url=org_url,
-            project=project_name,
-            route_parameters=route_parameters,
-            query_parameters=query_parameters,
-            timeout=timeout,
-        )
-        items = data
-        if list_key and isinstance(data, dict):
-            items = data.get(list_key, data)
-        out_path = meta_dir / filename
-        writers.write_json(out_path, redact.redact(items))
-        count = len(items) if isinstance(items, list) else 1
-        inventory.add("project", f"{project_name}/{label}", str(out_path), count)
-        logger.info("Exported %s for '%s'", label, project_name)
-    except Exception as exc:
-        logger.warning("Failed to export %s for '%s': %s", label, project_name, exc)
-        inventory.add_error("project", f"{project_name}/{label}", str(exc), pat=pat)
+    for team in teams:
+        ex.export(f"team_members/{team['name']}", meta / "team_members" / f"{safe_name(team['name'])}.json",
+                  "core", "members", project=False, page_size=100,
+                  route_parameters={"projectId": team.get("projectId") or project_id or project_name,
+                                    "teamId": team["id"]})

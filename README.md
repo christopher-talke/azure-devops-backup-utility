@@ -1,32 +1,32 @@
-# Azure DevOps Backup Utility
+# Azure DevOps Backup Utility (Beta)
 
-<table><tr><td>
-<strong>&#9888;&#65039; Warning</strong><br><br>
-This project has been generated with the assistance of Anthropic's Claude LLM models.<br>
-Please be aware of this before running it against production systems, and take the time to understand how the project works before using it.
-</td></tr></table>
+> [!WARNING]
+> **Early access beta.** This is a free, open source tool made with AI (Anthropic's Claude). The code has been reviewed by AI and its automated tests pass, but it still needs testing on real Azure DevOps organisations. There is no guarantee or support, and you run it yourself, so keep another backup. [Help test it](website/guide/testing.md) or [report a result](https://github.com/christopher-talke/azure-devops-backup-utility/issues/new/choose).
 
-A non-interactive **pull-and-store** backup tool for Azure DevOps that uses only Azure CLI (`az devops`) and Git CLI to retrieve and persist data. There is no automated restore functionality - Azure DevOps does not provide programmatic restore APIs. Designed for CI/CD pipelines with zero external Python dependencies.
+A command-line backup tool for Azure DevOps. It copies Azure DevOps data to disk using Azure CLI and Git. Package files are downloaded over HTTPS.
 
-## Dashboard Preview
-
-[![Dashboard Screenshot](dashboard/preview.png)](dashboard/preview.png)
+`ado-restore` puts Git repositories and project wikis back into empty repositories. Other data is saved as JSON or files for you to keep and use.
 
 ## Features
 
-- **Broad data coverage** - organisations, projects, repos, pull requests, boards, pipelines, artifacts, dashboards, permissions, wikis, and test plans
-- **Azure CLI only** - all API access via `az devops` / `az devops invoke`; no direct HTTP clients
-- **Standard library only** - no pip dependencies beyond Python >= 3.9
-- **Non-interactive** - designed for CI/CD (Azure Pipelines, GitHub Actions)
-- **Automatic pagination** - continuation token handling so large result sets are never silently truncated
-- **Incremental filtering** - `--since` flag filters work items and pipeline runs by date
-- **Resilient** - exponential backoff with jitter, throttle-aware retries, partial progress tracking
-- **Redaction** - sensitive fields (secrets, tokens, passwords, `isSecret` variables) automatically masked before persisting
-- **Secure credential handling** - PAT passed to git via environment variables (never in process arguments or on-disk config)
-- **Hardened output** - backup directories created with restricted permissions (`0700` on Unix)
-- **Integrity verification** - SHA-256 checksums per file; archives verified before source deletion
-- **Compression** - per-repo, per-project, or full backup compression
-- **Dashboard** - lightweight Azure Function with web UI for reviewing backup history, errors, and verification results
+- **Wide coverage:** repositories, pull requests, work items, pipelines, artifacts, wikis, test plans, dashboards, users and permissions. See [the full list](website/reference/components.md).
+- **Full Git copies:** mirror clones with every branch, tag and commit, plus Git LFS files.
+- **Work item detail:** fields, links, comments, full history and attachments. Also saves deleted items that are still in the recycle bin, without their full history.
+- **Complete lists:** reads every page of results, and reports an error rather than saving a shortened list.
+- **Handles busy servers:** retries failed requests, waiting longer each time.
+- **Clear errors:** records failed requests, keeps going, and exits with an error code.
+- **Removes secrets:** blanks out password, token and secret variable fields in saved JSON.
+- **Checks its work:** records a SHA-256 checksum for each listed file. `--verify` compares random samples with Azure DevOps.
+- **Restores Git and wikis:** checks first, needs an empty repository, then compares every branch and tag.
+- **Runs on a schedule:** samples for Azure Pipelines and GitHub Actions, with Azure Blob Storage and AWS S3.
+- **Dashboard and alerts:** backup health, errors and changes, with email, Teams and webhook alerts.
+- **Easy to set up:** Python, Azure CLI and Git. The backup tool needs no extra Python packages.
+
+## Dashboard Preview
+
+Shown with sample data.
+
+[![Dashboard Screenshot](dashboard/preview.png)](dashboard/preview.png)
 
 ## Prerequisites
 
@@ -36,14 +36,17 @@ A non-interactive **pull-and-store** backup tool for Azure DevOps that uses only
 | Azure CLI | >= 2.30 |
 | Azure DevOps CLI extension | Auto-installed if missing |
 | Git | Any recent version |
+| Git LFS | Only if a repository uses it |
 
 ## Quick Start
 
+Start with a small project and a read-only token.
+
 ```bash
 export AZURE_DEVOPS_ORG_URL="https://dev.azure.com/your-org"
-export AZURE_DEVOPS_EXT_PAT="your-personal-access-token"  # optional
+export AZURE_DEVOPS_EXT_PAT="your-read-only-token"
 
-PYTHONPATH=src python src/cli.py
+PYTHONPATH=src python src/cli.py --projects "YourTestProject" --exclude org,permissions --verify
 ```
 
 ## Documentation
@@ -62,11 +65,17 @@ Full documentation is at **[christopher-talke.github.io/azure-devops-backup-util
 
 ## CI/CD Examples
 
-Ready-to-use pipeline definitions are in the [`examples/`](examples/) folder for Azure Pipelines and GitHub Actions, with upload targets for build artifacts, Azure Blob Storage, and AWS S3.
+Sample pipelines are in the [`examples/`](examples/) folder for Azure Pipelines and GitHub Actions, with upload targets for build artifacts, Azure Blob Storage, and AWS S3.
 
 ## Contributing
 
+**The best way to help is to [test the beta](website/guide/testing.md).**
+
 See [DEVELOPMENT.md](DEVELOPMENT.md) for development setup, architecture, testing, and contribution guidelines.
+
+## No Guarantees or Support
+
+This project is provided as it is. You run it yourself and are responsible for the result. Opening an issue does not mean you will get a reply or a fix.
 
 ## Licence
 

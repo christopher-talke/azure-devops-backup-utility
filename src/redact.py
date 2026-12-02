@@ -61,7 +61,7 @@ def _has_secret_sibling(data: dict[str, Any]) -> bool:
     return bool(data.get("isSecret") or data.get("issecret") or data.get("is_secret"))
 
 
-def redact_dict(data: Any, *, _path: str = "") -> Any:
+def redact_dict(data: Any, *, _path: str = "", keep: frozenset[str] = frozenset()) -> Any:
     """Return a deep copy of *data* with sensitive values replaced by ``REDACTED``.
 
     Works recursively on dicts and lists.  In addition to key-name matching it
@@ -74,20 +74,20 @@ def redact_dict(data: Any, *, _path: str = "") -> Any:
         out: dict[str, Any] = {}
         for key, value in data.items():
             current_path = f"{_path}.{key}" if _path else key
-            if _is_sensitive_key(key):
+            if _is_sensitive_key(key) and key not in keep:
                 out[key] = REDACTED
             elif current_path.lower() in SENSITIVE_PATHS:
                 out[key] = REDACTED
             elif secret_sibling and key.lower() == "value":
                 out[key] = REDACTED
             else:
-                out[key] = redact_dict(value, _path=current_path)
+                out[key] = redact_dict(value, _path=current_path, keep=keep)
         return out
     if isinstance(data, list):
-        return [redact_dict(item, _path=_path) for item in data]
+        return [redact_dict(item, _path=_path, keep=keep) for item in data]
     return data
 
 
-def redact(data: Any) -> Any:
-    """Public entry point: deep-copy then redact."""
-    return redact_dict(copy.deepcopy(data))
+def redact(data: Any, *, keep: frozenset[str] = frozenset()) -> Any:
+    """Public entry point: deep-copy then redact, except key names in *keep*."""
+    return redact_dict(copy.deepcopy(data), keep=keep)

@@ -1,5 +1,7 @@
 # Integrity & Verification
 
+Samples are chosen at random, so a pass covers those items and not the whole backup.
+
 ## File Integrity
 
 - Each file recorded in `inventory.json` includes a `sha256` checksum computed at write time
@@ -36,8 +38,8 @@ When `--verify` is passed, the tool samples `--verify-samples` items (default 3)
 # Verify with default 3 samples per category
 python src/cli.py --verify
 
-# Verify with more samples for higher confidence
+# Verify with more samples to check more items
 python src/cli.py --verify --verify-samples 10
 ```
 
-The verification report includes per-item results with status (`PASS`, `FAIL`, or `SKIP`), making it straightforward to identify any discrepancies between the backup and the live instance.
+The verification report includes per-item results with status (`pass`, `fail`, `skip` or `error`).

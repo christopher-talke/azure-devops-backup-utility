@@ -45,24 +45,21 @@
   table-layout: auto;
 }
 
-/* Supported status pill */
-.pill-supported {
+/* Included pill */
+.pill-built {
   display: inline-block;
   padding: 2px 10px;
   border-radius: 10px;
   font-size: 12px;
-  font-weight: 500;
-  line-height: 1.6;
   white-space: nowrap;
   background-color: #dafbe1;
   color: #1a7f37;
   border: 1px solid rgba(26, 127, 55, 0.25);
 }
 
-.dark .pill-supported {
+.dark .pill-built {
   background-color: rgba(26, 127, 55, 0.18);
   color: #56d364;
-  border-color: rgba(63, 185, 80, 0.3);
 }
 
 /* Dashboard screenshot */

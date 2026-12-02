@@ -20,6 +20,7 @@ class Inventory:
         self.entries: list[dict[str, Any]] = []
         self.errors: list[dict[str, Any]] = []
         self.limits: dict[str, Any] = {}
+        self.projects: list[str] = []
         self.start_time = datetime.datetime.now(datetime.timezone.utc)
 
     def add(self, category: str, name: str, path: str, count: int = 1) -> None:
@@ -55,7 +56,21 @@ class Inventory:
     def set_limits(self, limits: dict[str, Any]) -> None:
         self.limits = limits
 
-    def write(self, inventory_path: Path, manifest_path: Path, errors_path: Path) -> None:
+    def summary(self) -> list[dict[str, Any]]:
+        """Saved files and errors for each project and category. Project "" is the organisation."""
+        rows: dict[tuple[str, str], dict[str, Any]] = {}
+        for records, key in ((self.entries, "items"), (self.errors, "errors")):
+            for record in records:
+                first = record["name"].split("/", 1)[0]
+                org_level = record["category"] in ("org", "permissions")
+                project = first if first in self.projects and not org_level else ""
+                row = rows.setdefault((project, record["category"]), {
+                    "project": project, "category": record["category"], "items": 0, "errors": 0})
+                row[key] += 1
+        return [rows[k] for k in sorted(rows)]
+
+    def write(self, inventory_path: Path, manifest_path: Path, errors_path: Path,
+              *, complete: bool = True) -> None:
         end_time = datetime.datetime.now(datetime.timezone.utc)
         manifest = {
             "tool": "ado-backup",
@@ -66,6 +81,9 @@ class Inventory:
             "total_entities": len(self.entries),
             "total_errors": len(self.errors),
             "limits_applied": self.limits,
+            "complete": complete,
+            "projects": sorted(self.projects),
+            "summary": self.summary(),
         }
         writers.write_json(manifest_path, manifest)
         writers.write_json(inventory_path, self.entries)

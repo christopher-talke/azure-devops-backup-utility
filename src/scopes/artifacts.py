@@ -1,172 +1,91 @@
-"""Artifacts / Azure Feeds backup: feed configs, package metadata, permissions, retention."""
+"""Azure Artifacts backup: feeds, package versions and, optionally, package files."""
 
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import Any
 
 import azcli
-import redact
-import writers
+from export import Exporter
 from inventory import Inventory
-from paths import BackupPaths
+from paths import BackupPaths, safe_name
 
 logger = logging.getLogger(__name__)
 
 
-def backup_artifacts(
-    paths: BackupPaths,
-    inventory: Inventory,
-    org_url: str,
-    project_name: str,
-    *,
-    pat: str = "",
-    dry_run: bool = False,
-    max_items: int = 0,
-    since: str = "",
-    timeout: int = 120,
-) -> None:
-    """Back up Azure Artifacts feeds and package metadata for a project.
-
-    *since* is accepted for API consistency but not currently used - the
-    Azure Artifacts API does not support date-based filtering.
-    """
-    logger.info("Backing up artifacts for project '%s' …", project_name)
-
+def backup_artifacts(paths: BackupPaths, inventory: Inventory, org_url: str, project_name: str, *,
+                     pat: str = "", dry_run: bool = False, max_items: int = 0, since: str = "",
+                     timeout: int = 120, package_files: bool = False) -> None:
+    """Back up feeds owned by one project, or org-wide feeds when *project_name* is empty."""
     if dry_run:
-        logger.info("[DRY-RUN] Would export artifacts for %s", project_name)
+        logger.info("[DRY-RUN] Would export artifacts for %s", project_name or "organisation")
         return
-
-    art_dir = paths.artifacts_dir(project_name)
-
-    # Feeds
+    ex = Exporter(inventory, "artifacts", org_url, project_name, pat=pat, timeout=timeout)
+    out = paths.artifacts_dir(project_name) if project_name else paths.org_file("artifacts")
     try:
-        data = azcli.invoke(
-            "packaging", "feeds",
-            org_url=org_url,
-            project=project_name,
-            timeout=timeout,
-        )
-        feeds = data.get("value", data) if isinstance(data, dict) else data
-        if not isinstance(feeds, list):
-            feeds = [feeds] if feeds else []
-
-        writers.write_json(art_dir / "feeds.json", redact.redact(feeds))
-        inventory.add("artifacts", f"{project_name}/feeds",
-                       str(art_dir / "feeds.json"), len(feeds))
-        logger.info("Exported %d feed(s) for '%s'", len(feeds), project_name)
-
-        # Package metadata, permissions, and retention per feed
-        for feed in feeds:
-            feed_id = feed.get("id", "")
-            feed_name = feed.get("name", "unknown")
-            if not feed_id:
-                continue
-            _export_feed_packages(art_dir, inventory, org_url, project_name,
-                                  feed_id, feed_name, pat=pat, max_items=max_items)
-            _export_feed_permissions(art_dir, inventory, org_url, project_name,
-                                     feed_id, feed_name, pat=pat)
-            _export_feed_retention(art_dir, inventory, org_url, project_name,
-                                   feed_id, feed_name, pat=pat)
-
+        feeds = ex.fetch("packaging", "feeds")
+        # The organisation list also contains project feeds; those are exported with their project.
+        if not project_name:
+            feeds = [f for f in feeds if not f.get("project")]
+        ex.save("feeds", out / "feeds.json", feeds)
     except Exception as exc:
-        logger.warning("Failed to export feeds for '%s': %s", project_name, exc)
-        inventory.add_error("artifacts", f"{project_name}/feeds", str(exc), pat=pat)
+        ex.error("feeds", exc)
+        return
+    for feed in feeds:
+        name, route = safe_name(feed["name"]), {"feedId": feed["id"]}
+        for kind in ("permissions", "retentionpolicies", "views"):
+            ex.export(f"feeds/{name}/{kind}", out / f"feed_{name}_{kind}.json", "packaging", kind,
+                      route_parameters=route)
+        packages = ex.export(f"feeds/{name}/packages", out / f"feed_{name}_packages.json",
+                             "packaging", "packages", route_parameters=route, page_size=500,
+                             query_parameters={"includeAllVersions": "true"})
+        if package_files:
+            for package in (packages or [])[:max_items or None]:
+                for version in package.get("versions", []):
+                    _download(ex, out / "files" / name, feed, package, version)
 
 
-def _export_feed_packages(
-    art_dir: Any,
-    inventory: Inventory,
-    org_url: str,
-    project_name: str,
-    feed_id: str,
-    feed_name: str,
-    *,
-    pat: str = "",
-    max_items: int = 0,
-) -> None:
-    """Export package metadata (not binaries) for a single feed."""
+def _download(ex: Exporter, folder: Path, feed: dict[str, Any], package: dict[str, Any],
+              version: dict[str, Any]) -> None:
+    kind = package["protocolType"].lower()
+    pkg, ver = package["name"], version["version"]
+    label = f"feeds/{feed['name']}/files/{kind}/{pkg}/{ver}"
+    dest = folder / kind / safe_name(pkg) / safe_name(ver)
+    q = azcli.quote
     try:
-        qp: dict[str, str] = {}
-        if max_items:
-            qp["$top"] = str(max_items)
-        data = azcli.invoke(
-            "packaging", "packages",
-            org_url=org_url,
-            project=project_name,
-            route_parameters={"feedId": feed_id},
-            query_parameters=qp if qp else None,
-        )
-        items = data.get("value", data) if isinstance(data, dict) else data
-        if not isinstance(items, list):
-            items = [items] if items else []
-        out_path = art_dir / f"feed_{feed_name}_packages.json"
-        writers.write_json(out_path, redact.redact(items))
-        inventory.add("artifacts", f"{project_name}/feeds/{feed_name}/packages",
-                       str(out_path), len(items))
-        logger.info("Exported %d packages for feed '%s'", len(items), feed_name)
+        if kind == "upack":
+            scope = ["--scope", "project"] if ex.project else ["--scope", "organization"]
+            dest.mkdir(parents=True, exist_ok=True)
+            azcli.az("artifacts", "universal", "download", "--feed", feed["id"], "--name", pkg,
+                     "--version", ver, "--path", str(dest), *scope,
+                     org_url=ex.org_url, project=ex.project, timeout=max(ex.timeout, 600))
+            ex.inventory.add("artifacts", ex.label(label), str(dest))
+            return
+        org = ex.org_url.rstrip("/").split("/")[-1]
+        base = f"https://pkgs.dev.azure.com/{org}/" + (f"{q(ex.project)}/" if ex.project else "")
+        base += f"_apis/packaging/feeds/{feed['id']}/{kind}"
+        if kind in ("nuget", "npm"):
+            path = f"@{q(pkg[1:].split('/')[0])}/{q(pkg.split('/')[1])}" if pkg.startswith("@") else q(pkg)
+            urls = [(f"{base}/packages/{path}/versions/{q(ver)}/content",
+                     f"{safe_name(pkg)}.{safe_name(ver)}.{'nupkg' if kind == 'nuget' else 'tgz'}")]
+        elif kind in ("pypi", "maven"):
+            detail = ex.fetch("packaging", "versions", paginate=False, route_parameters={
+                "feedId": feed["id"], "packageId": package["id"], "packageVersionId": version["id"]})
+            files = [f["name"] for f in detail.get("files", [])]
+            if not files:
+                raise azcli.AzCliError("no files listed for this version")
+            if kind == "pypi":
+                prefix = f"{base}/packages/{q(pkg)}/versions/{q(ver)}"
+            else:
+                group, artifact = pkg.split(":", 1)
+                prefix = f"{base}/{q(group)}/{q(artifact)}/{q(ver)}"
+            urls = [(f"{prefix}/{q(f)}/content", safe_name(f)) for f in files]
+        else:
+            raise azcli.AzCliError(f"{kind} package files are not supported")
+        for url, filename in urls:
+            azcli.http_download(url + "?api-version=7.2-preview.1", dest / filename, pat=ex.pat,
+                                timeout=max(ex.timeout, 600))
+            ex.inventory.add("artifacts", ex.label(f"{label}/{filename}"), str(dest / filename))
     except Exception as exc:
-        logger.warning("Failed to export packages for feed '%s': %s", feed_name, exc)
-        inventory.add_error("artifacts", f"{project_name}/feeds/{feed_name}/packages",
-                            str(exc), pat=pat)
-
-
-def _export_feed_permissions(
-    art_dir: Any,
-    inventory: Inventory,
-    org_url: str,
-    project_name: str,
-    feed_id: str,
-    feed_name: str,
-    *,
-    pat: str = "",
-) -> None:
-    """Export permissions for a single feed."""
-    try:
-        data = azcli.invoke(
-            "packaging", "feedpermissions",
-            org_url=org_url,
-            project=project_name,
-            route_parameters={"feedId": feed_id},
-        )
-        items = data.get("value", data) if isinstance(data, dict) else data
-        if not isinstance(items, list):
-            items = [items] if items else []
-        out_path = art_dir / f"feed_{feed_name}_permissions.json"
-        writers.write_json(out_path, redact.redact(items))
-        inventory.add("artifacts", f"{project_name}/feeds/{feed_name}/permissions",
-                       str(out_path), len(items))
-        logger.info("Exported %d permission(s) for feed '%s'", len(items), feed_name)
-    except Exception as exc:
-        logger.warning("Failed to export permissions for feed '%s': %s", feed_name, exc)
-        inventory.add_error("artifacts", f"{project_name}/feeds/{feed_name}/permissions",
-                            str(exc), pat=pat)
-
-
-def _export_feed_retention(
-    art_dir: Any,
-    inventory: Inventory,
-    org_url: str,
-    project_name: str,
-    feed_id: str,
-    feed_name: str,
-    *,
-    pat: str = "",
-) -> None:
-    """Export retention policy for a single feed."""
-    try:
-        data = azcli.invoke(
-            "packaging", "retentionpolicies",
-            org_url=org_url,
-            project=project_name,
-            route_parameters={"feedId": feed_id},
-            paginate=False,
-        )
-        out_path = art_dir / f"feed_{feed_name}_retention.json"
-        writers.write_json(out_path, redact.redact(data))
-        inventory.add("artifacts", f"{project_name}/feeds/{feed_name}/retention", str(out_path))
-        logger.info("Exported retention policy for feed '%s'", feed_name)
-    except Exception as exc:
-        logger.warning("Failed to export retention for feed '%s': %s", feed_name, exc)
-        inventory.add_error("artifacts", f"{project_name}/feeds/{feed_name}/retention",
-                            str(exc), pat=pat)
+        ex.error(label, exc)
