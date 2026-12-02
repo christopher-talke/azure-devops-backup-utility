@@ -55,4 +55,4 @@ Set `ALERT_WEBHOOK_SECRET` to sign each request. `X-Backup-Signature` is `sha256
 
 ## Test it
 
-Press **Send a test alert** on the dashboard home page.
+Press **Send a test alert** on the dashboard's **Alerts** page.

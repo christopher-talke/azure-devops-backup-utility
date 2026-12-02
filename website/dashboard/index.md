@@ -6,7 +6,7 @@ A lightweight Azure Function that reads backup metadata from Azure Blob Storage 
 
 Administrators can quickly review backup health, errors, inventory, and verification results without downloading or decompressing archives.
 
-It never changes or downloads your backups. It reads the `_indexes/` files and checks that the backup files were uploaded.
+It never changes your backups, and never opens the backup files. It reads the `_indexes/` files and checks that the backup files were uploaded. You can download each log.
 
 ## What You Can See
 
@@ -21,9 +21,27 @@ It never changes or downloads your backups. It reads the `_indexes/` files and c
 
 ## Preview
 
-The picture shows made-up data. The layout is meant to feel familiar if you use Azure DevOps. This is an independent project. It is not made, endorsed or supported by Microsoft. Azure DevOps is a Microsoft trademark.
+These pictures show the current dashboard with made-up data. It follows your light or dark setting. Use the **Light** and **Dark** buttons to see both. The layout is meant to feel familiar if you use Azure DevOps. This is an independent project. It is not made, endorsed or supported by Microsoft. Azure DevOps is a Microsoft trademark.
 
-![ADO Backup Utility dashboard](../public/images/dashboard-preview.png)
+### Overview
+
+<DashboardShot page="overview" alt="Overview: backup health, a trend chart and recent backups" />
+
+### One backup
+
+<DashboardShot page="backup" alt="One backup: errors, size, time taken and the result for each project" />
+
+### Errors
+
+<DashboardShot page="errors" alt="Errors: grouped, with a suggested fix" />
+
+### Full log
+
+<DashboardShot page="log" alt="Log: every message, with search and download" />
+
+### Alerts
+
+<DashboardShot page="alerts" alt="Alerts: channels in use and a test button" />
 
 ## Next Steps
 

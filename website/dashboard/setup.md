@@ -97,6 +97,7 @@ ado-backups/
       manifest.json
       inventory.json
       errors.jsonl
-      verification_report.json
+      log.jsonl
+      verification_report.json   (only with --verify)
     backup.tar.gz
 ```

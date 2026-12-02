@@ -11,9 +11,8 @@ This list is made from the source code. The build stops if a request is missing 
 
 <!--@include: ../parts/generated/api.md-->
 
-## Not backed up
+## Not supported
 
-- Secret values, secure file contents and personal access tokens. Azure DevOps does not return the first two. The token API needs an interactive Entra sign-in.
-- Test run results, build artifacts and Cargo package files.
-- Repositories that are disabled. These are recorded as errors.
-- Installed extensions, billing and audit logs.
+These are **not** in the backup.
+
+<!--@include: ../parts/not-supported.md-->

@@ -26,7 +26,9 @@ A command-line backup tool for Azure DevOps. It copies Azure DevOps data to disk
 
 Shown with sample data.
 
-[![Dashboard Screenshot](dashboard/preview.png)](dashboard/preview.png)
+| Light | Dark |
+|---|---|
+| ![Dashboard overview in light mode](website/public/images/dashboard-overview-light.png) | ![Dashboard overview in dark mode](website/public/images/dashboard-overview-dark.png) |
 
 ## Prerequisites
 

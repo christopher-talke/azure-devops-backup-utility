@@ -7,4 +7,3 @@ local.settings.json
 .gitignore
 frontend/demo.html
 frontend/demo-data.js
-preview.png

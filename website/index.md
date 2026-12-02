@@ -202,11 +202,11 @@ table th:nth-child(1) {
 | Feature | Status | Notes |
 |---|---|---|
 | Pipeline definitions | <span class="pill-built">Included</span> | Settings for each pipeline. YAML files are in the repositories |
-| Variable groups | <span class="pill-built">Included</span> | Secret values are not saved |
-| Environments & secure files | <span class="pill-built">Included</span> | Secure file contents not exported |
+| Variable groups | <span class="pill-built">Included</span> | Secret values are [not supported](#not-supported) |
+| Environments & secure file names | <span class="pill-built">Included</span> | Secure file contents are [not supported](#not-supported) |
 | Task groups (classic) | <span class="pill-built">Included</span> | Via `distributedtask/taskgroups` |
 | Release definitions (classic) | <span class="pill-built">Included</span> | Via `release/definitions` |
-| Service connections | <span class="pill-built">Included</span> | Secrets are not saved |
+| Service connections | <span class="pill-built">Included</span> | Secrets are [not supported](#not-supported) |
 | Agent pools and queues | <span class="pill-built">Included</span> | Metadata only |
 | Pipeline run history | <span class="pill-built">Included</span> | Configurable `--max-items` and `--since` filtering |
 | Pipeline run logs | <span class="pill-built">Included</span> | Log files per build run |
@@ -228,7 +228,7 @@ table th:nth-child(1) {
 | Groups & memberships | <span class="pill-built">Included</span> | Security groups and group memberships |
 | Security namespaces | <span class="pill-built">Included</span> | Read once for the organisation |
 | Access lists | <span class="pill-built">Included</span> | All access lists in the organisation |
-| Service principals | <span class="pill-built">Included</span> | Names and IDs only. Personal access tokens are not saved |
+| Service principals | <span class="pill-built">Included</span> | Names and IDs only. Personal access tokens are [not supported](#not-supported) |
 
 ### Dashboards, Wikis & Test Plans
 
@@ -238,11 +238,13 @@ table th:nth-child(1) {
 | Notification subscriptions | <span class="pill-built">Included</span> | Via `notification/subscriptions` |
 | Wiki page content | <span class="pill-built">Included</span> | Page list and a Git clone with history |
 | Test plans | <span class="pill-built">Included</span> | Via `testplan/plans` |
-| Test suites | <span class="pill-built">Included</span> | Per plan. Test results are not saved |
+| Test suites | <span class="pill-built">Included</span> | Per plan. Test results are [not supported](#not-supported) |
+
+### Not Supported
+
+<!--@include: ./parts/not-supported.md-->
 
 Every request is [linked to its source code](/reference/components).
-
-**Not included:** secret values, secure file contents, test results, build output and disabled repositories. See [the full list](/reference/components#not-backed-up).
 
 </div>
 
@@ -266,9 +268,7 @@ PYTHONPATH=src python src/cli.py \
 <h2 class="section-title">Dashboard</h2>
 <p class="section-subtitle">Optional web page and alerts. Shown with sample data</p>
 
-<div class="dashboard-screenshot">
-  <img src="./public/images/dashboard-preview.png" alt="ADO Backup Utility dashboard showing backup history, errors, and verification results">
-</div>
+<DashboardShot page="overview" alt="Dashboard overview: backup health, a trend chart and recent backups" />
 
 <h2 class="section-title">FAQ</h2>
 
