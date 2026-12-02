@@ -6,7 +6,7 @@ A lightweight Azure Function that reads backup metadata from Azure Blob Storage 
 
 Administrators can quickly review backup health, errors, inventory, and verification results without downloading or decompressing archives.
 
-The dashboard is **read-only and informational only** - it reads `_indexes/` metadata files. To retrieve raw backup data, access the storage container directly.
+The dashboard never changes your backups. It reads the `_indexes/` files, and you can download each log. To retrieve raw backup data, access the storage container directly.
 
 ## Prerequisites
 
@@ -74,7 +74,8 @@ ado-backups/
       manifest.json
       inventory.json
       errors.jsonl
-      verification_report.json
+      log.jsonl
+      verification_report.json   (only with --verify)
     backup.tar.gz
 ```
 

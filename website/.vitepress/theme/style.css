@@ -62,7 +62,55 @@
   color: #56d364;
 }
 
-/* Dashboard screenshot */
+/* Not supported pill */
+.pill-no {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  white-space: nowrap;
+  background-color: #ffebe9;
+  color: #b3202a;
+  border: 1px solid rgba(179, 32, 42, 0.25);
+}
+
+.dark .pill-no {
+  background-color: rgba(248, 81, 73, 0.15);
+  color: #ff8a84;
+}
+
+/* Dashboard screenshot. Shows the website theme until a button is pressed. */
+html:not(.dark) .dashboard-screenshot[data-mode=""] img.shot-dark,
+html.dark .dashboard-screenshot[data-mode=""] img.shot-light,
+.dashboard-screenshot[data-mode="light"] img.shot-dark,
+.dashboard-screenshot[data-mode="dark"] img.shot-light {
+  display: none;
+}
+
+.shot-modes {
+  display: flex;
+  gap: 4px;
+  justify-content: flex-end;
+  margin-bottom: 8px;
+}
+
+.shot-modes button {
+  padding: 2px 12px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+html:not(.dark) .dashboard-screenshot[data-mode=""] button.shot-light,
+html.dark .dashboard-screenshot[data-mode=""] button.shot-dark,
+.dashboard-screenshot[data-mode="light"] button.shot-light,
+.dashboard-screenshot[data-mode="dark"] button.shot-dark {
+  border-color: var(--vp-c-brand-1);
+  color: var(--vp-c-brand-1);
+  font-weight: 600;
+}
+
+/* Dashboard screenshot frame */
 .dashboard-screenshot {
   margin: 2rem auto;
   max-width: 900px;

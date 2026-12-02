@@ -49,7 +49,7 @@ The [saved log](./guide/output-structure#log-jsonl) has more detail than this.
 
 The optional [dashboard](./dashboard/):
 
-![Dashboard Preview](./public/images/dashboard-preview.png)
+<DashboardShot page="overview" alt="Dashboard overview" />
 
 ## What to Expect
 

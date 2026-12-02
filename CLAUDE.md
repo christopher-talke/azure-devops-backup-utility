@@ -242,5 +242,5 @@ drydock --audit <absolute path to this repo>
 - Git LFS code is covered for the "not installed" case only. A real LFS download is untested.
 - The wiki clone URL (`_git/{repositoryId}`) and package downloads are untested live.
 - Git clones need a PAT or `SYSTEM_ACCESSTOKEN`. Plain `az login` covers `az` calls only.
-- Not saved: see "Not backed up" in `website/reference/components.md`.
+- Not saved: see `website/parts/not-supported.md`.
 - `ado-restore` covers Git repositories and project wikis only.
