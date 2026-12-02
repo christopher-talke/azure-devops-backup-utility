@@ -13,7 +13,7 @@
 # The workflow runs the backup, compresses the output, then uploads
 # the archive to S3 using the AWS CLI (pre-installed on GitHub runners).
 
-name: ADO Backup → S3
+name: ADO Backup Utility → S3
 
 on:
   workflow_dispatch:
@@ -38,7 +38,7 @@ jobs:
         # azure-cli is pre-installed on github-hosted ubuntu-latest runners
         run: az extension add -n azure-devops -y
 
-      - name: Run ADO Backup
+      - name: Run ADO Backup Utility
         env:
           AZURE_DEVOPS_EXT_PAT: ${{ secrets.ADO_PAT }}
           AZURE_DEVOPS_ORG_URL: ${{ secrets.ADO_ORG_URL }}

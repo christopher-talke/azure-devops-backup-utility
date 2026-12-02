@@ -8,6 +8,7 @@ import os
 import signal
 import sys
 import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +17,7 @@ import compress as _compress
 from config import BackupConfig
 from inventory import Inventory
 from paths import BackupPaths
+from runlog import saved_log
 from scopes import (
     artifacts, boards, dashboards, git, org, permissions, pipelines,
     projects, pull_requests, testplans, wikis,
@@ -45,8 +47,20 @@ def run_backup(cfg: BackupConfig) -> int:
         signal.signal(signal.SIGTERM, _handle_shutdown)
 
     timestamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    root = Path(cfg.output_dir)
-    bp = BackupPaths(root, cfg.org_url, timestamp)
+    bp = BackupPaths(Path(cfg.output_dir), cfg.org_url, timestamp)
+    if cfg.dry_run:
+        return _run(cfg, bp, timestamp)
+    with saved_log(bp.log_file(), cfg.pat):
+        try:
+            code = _run(cfg, bp, timestamp)
+        except BaseException:
+            logger.exception("The backup stopped because of an unexpected problem")
+            raise
+        logger.info("Finished with exit code %d", code)
+        return code
+
+
+def _run(cfg: BackupConfig, bp: BackupPaths, timestamp: str) -> int:
     inv = Inventory()
     inv.set_limits(
         {
@@ -292,10 +306,14 @@ def run_backup(cfg: BackupConfig) -> int:
 def _safe_call(func: Any, *args: Any, fail_fast: bool = False, inv: Inventory | None = None,
                category: str = "", name: str = "", pat: str = "", **kwargs: Any) -> None:
     """Call *func* and catch exceptions unless fail_fast is set."""
+    started = time.monotonic()
+    logger.info("Started %s for '%s'", category, name)
     try:
         func(*args, pat=pat, **kwargs)
+        logger.info("Finished %s for '%s' in %.1fs", category, name, time.monotonic() - started)
     except Exception as exc:
         logger.error("%s backup failed for '%s': %s", category, name, exc)
+        logger.debug("Details", exc_info=True)
         if inv:
             inv.add_error(category, name, str(exc), pat=pat)
         if fail_fast:

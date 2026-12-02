@@ -61,6 +61,24 @@ def read_json(path: str):
     return None if text is None else json.loads(text)
 
 
+_LOG_LIMIT = 50_000_000  # bytes; a longer log shows its newest part
+
+
+def read_log(prefix: str) -> tuple[str | None, bool]:
+    """Return (text, cut). Text is None if this backup has no log."""
+    blob = get_container_client().get_blob_client(f"{prefix}/_indexes/log.jsonl")
+    try:
+        size = blob.get_blob_properties().size
+        if size <= _LOG_LIMIT:
+            return blob.download_blob().readall().decode("utf-8", "replace"), False
+        data = blob.download_blob(offset=size - _LOG_LIMIT, length=_LOG_LIMIT).readall()
+        return data.split(b"\n", 1)[-1].decode("utf-8", "replace"), True
+    except ResourceNotFoundError as exc:
+        if getattr(exc, "error_code", None) == "ContainerNotFound":
+            raise
+        return None, False
+
+
 def read_errors(prefix: str) -> list[dict]:
     text = read_text(f"{prefix}/_indexes/errors.jsonl") or ""
     return [json.loads(line) for line in text.splitlines() if line.strip()]

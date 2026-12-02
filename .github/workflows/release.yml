@@ -1,0 +1,68 @@
+name: Release
+
+# Push a tag such as v0.1.0. This makes a DRAFT release, so a person publishes it.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Tag must match the version
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)"
+      - run: python tools/transparency.py check
+      - run: python -m unittest discover -s tests
+        env:
+          PYTHONPATH: src
+      - run: |
+          pip install --require-hashes --only-binary :all: -r tools/build-requirements.lock
+      - name: Build
+        run: |
+          export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          python -m build --wheel --no-isolation
+          python tools/sbom.py build dist
+          python tools/sbom.py embed dist/*.whl dist/ado-backup-"${GITHUB_REF_NAME#v}".cdx.json
+          (cd dist && sha256sum -- * > SHA256SUMS)
+      - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: dist/*
+      - id: names
+        run: echo "sbom=dist/ado-backup-${GITHUB_REF_NAME#v}.cdx.json" >> "$GITHUB_OUTPUT"
+      - uses: actions/attest-sbom@4651f806c01d8637787e274ac3bdf724ef169f34 # v3
+        with:
+          subject-path: dist/*.whl
+          sbom-path: ${{ steps.names.outputs.sbom }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dist
+          path: dist/
+
+  draft:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: dist
+          path: dist
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --generate-notes --title "$GITHUB_REF_NAME"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

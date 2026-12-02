@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ado-backup"
 version = "0.1.0"
-description = "Azure DevOps backup: repositories, work items, pipelines, wikis and more. Early access beta."
+description = "ADO Backup Utility. Backs up Azure DevOps repositories, work items, pipelines, wikis and more. Early access beta."
 requires-python = ">=3.9"
 license = {text = "MIT"}
 classifiers = ["Development Status :: 4 - Beta"]
@@ -16,7 +16,7 @@ ado-restore = "restore:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
-py-modules = ["cli", "config", "azcli", "backoff", "compress", "paginator", "paths", "redact", "verify", "writers", "inventory", "orchestrator", "export", "restore", "__init__", "__main__"]
+py-modules = ["cli", "config", "azcli", "backoff", "compress", "paginator", "paths", "redact", "verify", "writers", "runlog", "inventory", "orchestrator", "export", "restore", "__init__", "__main__"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

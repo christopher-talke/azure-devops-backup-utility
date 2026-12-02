@@ -240,6 +240,13 @@ class TestApi(Dash):
             def list_blobs(self):
                 return [type("B", (), {"name": n, "size": len(d), "etag": str(hash(d)), "last_modified": old}) for n, d in files.items()]
 
+            def get_blob_client(self, name):
+                me = self
+                return type("C", (), {
+                    "get_blob_properties": lambda s: type("P", (), {"size": len(me.download_blob(name).readall())}),
+                    "download_blob": lambda s, offset=0, length=None:
+                        Blob(me.download_blob(name).readall()[offset:][:length])})()
+
             def download_blob(self, name):
                 if isinstance(files.get(name), Exception):
                     raise files[name]
@@ -286,6 +293,37 @@ class TestApi(Dash):
             code, data = self.get("get_errors", "20261130T020000Z")
         self.assertEqual(code, 502)
         self.assertNotIn("secret", json.dumps(data))
+
+    def test_log(self):
+        base = "dev.azure.com/o/20261130T020000Z/_indexes/log.jsonl"
+        files = self.files(30)
+        self.store(files)
+        stamp = "20261130T020000Z"
+        self.assertEqual(self.get("get_log", stamp)[1]["exists"], False)
+        lines = [{"timestamp": "t", "level": lv, "source": "azcli", "message": f"m{i}"}
+                 for i, lv in enumerate(["DEBUG", "INFO", "WARNING", "ERROR"] * 100)]
+        files[base] = "\n".join(json.dumps(x) for x in lines).encode() + b'\n{"cut sho'
+        data = self.get("get_log", stamp)[1]
+        self.assertEqual((data["total"], len(data["rows"]), data["cut"]), (401, 200, False))
+        self.assertEqual(self.get("get_log", stamp, level="WARNING")[1]["total"], 201)
+        self.assertEqual(self.get("get_log", stamp, q="M399")[1]["total"], 1)
+        self.assertEqual(self.get("get_log", stamp, offset="400")[1]["rows"][0]["message"], '{"cut sho')
+        import api
+        with patch.object(api, "_LOG_LIMIT", 300):
+            data = self.get("get_log", stamp)[1]
+        self.assertTrue(data["cut"])
+        self.assertEqual(data["rows"][0]["source"], "azcli")  # starts on a whole line
+        import azure.functions as func
+        import api.function_app as f
+        req = func.HttpRequest("GET", "/", params={"download": "1"}, body=b"",
+                               route_params={"host": "dev.azure.com", "org": "o", "stamp": stamp})
+        with patch.dict(os.environ, {"AZURE_FUNCTIONS_ENVIRONMENT": "Development"}, clear=True):
+            res = f.get_log.build().get_user_function()(req)
+        self.assertEqual(res.get_body(), files[base])
+        self.assertIn("attachment", res.headers["Content-Disposition"])
+        files[base] = RuntimeError("secret detail")
+        with self.assertLogs(level="ERROR"):
+            self.assertEqual(self.get("get_log", stamp)[0], 502)
 
     def test_damaged_summary_does_not_hide_other_runs(self):
         files = {**self.files(29), **self.files(30)}

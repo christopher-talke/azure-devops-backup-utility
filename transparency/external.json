@@ -1,0 +1,52 @@
+{
+  "external": [
+    {
+      "name": "Python",
+      "needed": "Always",
+      "version": ">=3.9",
+      "why": "Runs the tool",
+      "link": "https://www.python.org/",
+      "starts": ""
+    },
+    {
+      "name": "Azure CLI",
+      "needed": "Always",
+      "version": ">=2.30",
+      "why": "Signs in and makes the requests",
+      "link": "https://github.com/Azure/azure-cli",
+      "starts": "az"
+    },
+    {
+      "name": "Azure DevOps extension",
+      "needed": "Always",
+      "version": "Newest, if the tool installs it",
+      "why": "Adds `az devops`",
+      "link": "https://github.com/Azure/azure-devops-cli-extension",
+      "starts": "az"
+    },
+    {
+      "name": "Git",
+      "needed": "Always",
+      "version": "Any recent version",
+      "why": "Copies and restores repositories",
+      "link": "https://git-scm.com/",
+      "starts": "git"
+    },
+    {
+      "name": "Git LFS",
+      "needed": "Only if a repository uses it",
+      "version": "Any recent version",
+      "why": "Copies large files",
+      "link": "https://git-lfs.com/",
+      "starts": "git"
+    },
+    {
+      "name": "PyYAML",
+      "needed": "Optional",
+      "version": "Any",
+      "why": "Reads the settings file. Without it, a simple built-in reader is used",
+      "link": "https://pyyaml.org/",
+      "import": "yaml"
+    }
+  ]
+}

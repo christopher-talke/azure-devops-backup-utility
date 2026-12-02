@@ -15,7 +15,7 @@ def _build_parser():
     """Build the argument parser."""
     import argparse
 
-    parser = argparse.ArgumentParser(prog="ado-backup", description="Azure DevOps Backup Utility – back up organisations, projects, repos, boards, pipelines and more.")
+    parser = argparse.ArgumentParser(prog="ado-backup", description="ADO Backup Utility – back up organisations, projects, repos, boards, pipelines and more.")
     parser.add_argument("--org-url", help="Azure DevOps organisation URL (default: $AZURE_DEVOPS_ORG_URL)")
     parser.add_argument("--projects", help="Comma-separated project names or 'all' (default: all)")
     parser.add_argument("--include", help=f"Comma-separated components to include: {_COMPONENT_LIST}")

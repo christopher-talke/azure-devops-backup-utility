@@ -2,7 +2,7 @@
 
 > **Early access beta.** Automated tests use sample data, so real-world results are welcome. [Help test it](website/guide/testing.md).
 
-This document covers development setup, project structure, testing, and contribution guidelines for the Azure DevOps Backup Utility.
+This document covers development setup, project structure, testing, and contribution guidelines for ADO Backup Utility.
 
 ## Getting Started
 
@@ -179,3 +179,23 @@ To add a new scope (e.g., `wikis`):
 ## Licence
 
 MIT - See [LICENCE](LICENSE).
+
+## Keeping the docs honest
+
+Run `python tools/transparency.py check` (Python 3.10 or newer) before you push. Tests run it too.
+
+| You changed | Also change |
+|---|---|
+| A request to Azure DevOps | `transparency/api.json` |
+| A claim, or code or a test that a claim names | `transparency/claims.json` |
+| A package or program the tool uses | `transparency/external.json` |
+| Dashboard packages | `uv pip compile --universal --python-version 3.10 --generate-hashes --no-header dashboard/requirements.txt -o dashboard/requirements.lock` |
+| Release build packages | `uv pip compile --universal --python-version 3.12 --generate-hashes --no-header tools/build-requirements.txt -o tools/build-requirements.lock` |
+
+Write areas, resources and commands as fixed text. The scan stops if it cannot read them.
+
+## Releasing
+
+1. Set the same version in `pyproject.toml` and `src/inventory.py`.
+2. Push a tag such as `v0.1.0`. The workflow makes a **draft** release.
+3. Check the draft, then publish it.

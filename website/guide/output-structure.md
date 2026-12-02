@@ -2,28 +2,15 @@
 
 Backups are written to a timestamped directory under the output root. The structure is organised by host, organisation, and timestamp.
 
-```
-ado-backup/{host}/{org}/{YYYYMMDDTHHMMSSZ}/
-  org/
-    users.json  groups.json  memberships.json  service_principals.json
-    agent_pools.json  service_hooks.json  notification_subscriptions.json
-    processes.json  processes/{process}/
-    permissions/security_namespaces.json  permissions/acls/{namespace}.json
-    artifacts/                        # organisation-wide feeds
-  projects/{project}/
-    metadata/       project, teams, areas, iterations, team_members/
-    git/            repos, policies, {repo}/ (mirror), {repo}_branches, {repo}_tags
-    pull_requests/  {repo}/pull_requests.json, {repo}/{id}/
-    boards/         work_items/, teams/{team}/, queries, tags, deleted_work_items
-    pipelines/      pipelines, definitions/, release_definitions/, variable_groups,
-                    service_connections, runs_index, logs/{run}/
-    artifacts/      feeds, feed_{name}_*.json, files/ (with --package-files)
-    dashboards/     dashboards.json, {name}_{id}.json
-    wikis/          wikis.json, wiki_{name}_pages.json, {name}.git/
-    test_plans/     plans, {plan id}/
-  _indexes/
-    manifest.json  inventory.json  errors.jsonl  verification_report.json
-```
+Click through a backup below. Pick a zip setting to see what changes.
+
+<FolderTree />
+
+::: details Plain text version
+<!--@include: ../parts/generated/tree.md-->
+:::
+
+A test compares this list with the files a real run writes.
 
 If a name has characters that are unsafe in a path, they become `_` and a short code is added. This stops `A B` and `A_B` sharing a folder.
 
@@ -44,6 +31,10 @@ Lists every exported file with its SHA-256 checksum, computed at write time. You
 ### `errors.jsonl`
 
 One JSON record per error encountered during the backup. Each record includes a timestamp, category, entity name, and error message. PAT values are scrubbed from error messages before persisting.
+
+### `log.jsonl`
+
+The full log, at the most detail, whatever `--verbose` is set to. Each line is one message with its time, level and source. The dashboard shows it under **Log**. The token and common kinds of secret are removed, but names and error text are kept.
 
 ### `verification_report.json`
 

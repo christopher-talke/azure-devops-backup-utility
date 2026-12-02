@@ -39,6 +39,7 @@ class Inventory:
             except OSError:
                 pass  # Skip hash if file cannot be read
         self.entries.append(entry)
+        logger.debug("Saved %s: %s (%d)", category, name, count)
 
     def add_error(self, category: str, name: str, error: str, detail: str = "", *, pat: str = "") -> None:
         if pat:

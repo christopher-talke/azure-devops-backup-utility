@@ -38,7 +38,7 @@ steps:
       python src/cli.py \
         --output-dir $(Build.ArtifactStagingDirectory)/ado-backup \
         --compress all
-    displayName: "Run ADO Backup"
+    displayName: "Run ADO Backup Utility"
     env:
       AZURE_DEVOPS_EXT_PAT: $(System.AccessToken)
       AZURE_DEVOPS_ORG_URL: $(System.CollectionUri)

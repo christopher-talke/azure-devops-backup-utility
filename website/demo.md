@@ -1,39 +1,49 @@
 # Demo
 
-This is sample output and sample data.
+The dashboard picture shows made-up data.
 
 ## Example Output
 
-```
-$ PYTHONPATH=src python src/cli.py \
-    --org-url https://dev.azure.com/myorg \
-    --projects MyProject \
-    --compress repos \
-    --verify \
-    --verbose
+This is what the tool printed in our automated test. The test uses a pretend Azure DevOps with one small project, so every step takes about 0 seconds.
 
-2026-04-10 02:00:01 INFO  Starting backup of https://dev.azure.com/myorg
-2026-04-10 02:00:01 INFO  Output directory: ado-backup/dev.azure.com/myorg/20260410T020001Z
-2026-04-10 02:00:02 INFO  Backing up organisation metadata...
-2026-04-10 02:00:03 INFO  Found 1 project(s): MyProject
-2026-04-10 02:00:03 INFO  [MyProject] Backing up project metadata...
-2026-04-10 02:00:04 INFO  [MyProject] Backing up git repositories...
-2026-04-10 02:00:04 INFO  [MyProject]   Cloning my-api (mirror)...
-2026-04-10 02:00:12 INFO  [MyProject]   Cloning my-frontend (mirror)...
-2026-04-10 02:00:18 INFO  [MyProject] Backing up boards and work items...
-2026-04-10 02:00:18 INFO  [MyProject]   Fetching work items (WIQL)...
-2026-04-10 02:00:20 INFO  [MyProject]   Found 247 work items
-2026-04-10 02:00:35 INFO  [MyProject] Backing up pipelines...
-2026-04-10 02:00:38 INFO  [MyProject] Backing up pull requests...
-2026-04-10 02:00:42 INFO  [MyProject] Backing up artifacts...
-2026-04-10 02:00:43 INFO  [MyProject] Backing up dashboards...
-2026-04-10 02:00:44 INFO  [MyProject] Backing up wikis...
-2026-04-10 02:00:45 INFO  [MyProject] Backing up test plans...
-2026-04-10 02:00:46 INFO  Compressing repository clones...
-2026-04-10 02:00:48 INFO  Verifying backup (3 samples per category)...
-2026-04-10 02:00:52 INFO  Verification: 18 PASS, 0 FAIL, 2 SKIP
-2026-04-10 02:00:52 INFO  Backup complete. 312 entities, 0 errors.
 ```
+08:53:51 [INFO] orchestrator: Backup started at 20261202T215351Z
+08:53:51 [INFO] orchestrator: Organisation: https://dev.azure.com/o
+08:53:51 [INFO] orchestrator: Output root : ado-backup/dev.azure.com/o/20261202T215351Z
+08:53:51 [INFO] orchestrator: Components  : artifacts, boards, dashboards, git, org, permissions, pipelines, projects, pull_requests, testplans, wikis
+08:53:51 [INFO] scopes.org: Backing up organisation-level data …
+08:53:51 [INFO] orchestrator: Started permissions for 'organisation'
+08:53:51 [INFO] orchestrator: Finished permissions for 'organisation' in 0.0s
+08:53:51 [INFO] orchestrator: Started artifacts for 'organisation'
+08:53:51 [INFO] orchestrator: Finished artifacts for 'organisation' in 0.0s
+08:53:51 [INFO] orchestrator: Found 1 project(s) to back up
+08:53:51 [INFO] orchestrator: Processing project 'My Proj' …
+08:53:51 [INFO] orchestrator: Started projects for 'My Proj'
+08:53:51 [INFO] orchestrator: Finished projects for 'My Proj' in 0.0s
+08:53:51 [INFO] orchestrator: Started git for 'My Proj'
+08:53:51 [INFO] orchestrator: Finished git for 'My Proj' in 0.0s
+08:53:51 [INFO] orchestrator: Started boards for 'My Proj'
+08:53:51 [INFO] orchestrator: Finished boards for 'My Proj' in 0.0s
+08:53:51 [INFO] orchestrator: Started pipelines for 'My Proj'
+08:53:51 [INFO] orchestrator: Finished pipelines for 'My Proj' in 0.0s
+08:53:51 [INFO] orchestrator: Started pull_requests for 'My Proj'
+08:53:51 [INFO] orchestrator: Finished pull_requests for 'My Proj' in 0.0s
+08:53:51 [INFO] orchestrator: Started artifacts for 'My Proj'
+08:53:51 [INFO] orchestrator: Finished artifacts for 'My Proj' in 0.0s
+08:53:51 [INFO] orchestrator: Started dashboards for 'My Proj'
+08:53:51 [INFO] orchestrator: Finished dashboards for 'My Proj' in 0.0s
+08:53:51 [INFO] orchestrator: Started wikis for 'My Proj'
+08:53:51 [INFO] orchestrator: Finished wikis for 'My Proj' in 0.0s
+08:53:51 [INFO] orchestrator: Started testplans for 'My Proj'
+08:53:51 [INFO] orchestrator: Finished testplans for 'My Proj' in 0.0s
+08:53:51 [INFO] inventory: Manifest written: 78 entities, 0 errors
+08:53:51 [INFO] orchestrator: ============================================================
+08:53:51 [INFO] orchestrator: Backup complete: 78 entities, 0 errors
+08:53:51 [INFO] orchestrator: Output: ado-backup/dev.azure.com/o/20261202T215351Z
+08:53:51 [INFO] orchestrator: Finished with exit code 0
+```
+
+The [saved log](./guide/output-structure#log-jsonl) has more detail than this.
 
 ## Dashboard Preview
 

@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote as _quote, unquote, urlparse
@@ -119,6 +120,7 @@ def _run_az(
 
     env = os.environ.copy()
 
+    started = time.monotonic()
     result = subprocess.run(
         cmd,
         capture_output=True,
@@ -126,6 +128,7 @@ def _run_az(
         timeout=timeout,
         env=env,
     )
+    logger.debug("az finished in %.1fs, exit code %s", time.monotonic() - started, result.returncode)
 
     if result.returncode != 0:
         stderr = result.stderr.strip()
