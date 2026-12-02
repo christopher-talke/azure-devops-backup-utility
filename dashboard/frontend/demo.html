@@ -4,17 +4,31 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Backup dashboard (demo)</title>
+  <title>ADO Backup Utility</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header>
-    <a id="home" href="#/">Azure DevOps Backup (demo)</a>
+    <a id="home" href="#/"><span class="mark" aria-hidden="true">B</span>ADO Backup Utility</a>
+    <nav id="crumbs" aria-label="You are here"></nav>
+    <span class="tag">Sample data</span>
     <span id="updated"></span>
     <button id="refresh" type="button">Refresh</button>
   </header>
-  <main id="main" tabindex="-1"></main>
+  <div id="shell">
+    <aside>
+      <nav id="side" aria-label="Pages">
+        <a href="#/"><span class="ico ico-home" aria-hidden="true"></span>Overview</a>
+        <a href="#/backups"><span class="ico ico-list" aria-hidden="true"></span>Backups</a>
+        <a href="#/alerts"><span class="ico ico-bell" aria-hidden="true"></span>Alerts</a>
+      </nav>
+    </aside>
+    <div id="page">
+      <main id="main" tabindex="-1"></main>
+      <footer>ADO Backup Utility is an independent open source tool for Azure DevOps. Not made, endorsed or supported by Microsoft.</footer>
+    </div>
+  </div>
   <div id="live" class="sr" aria-live="polite"></div>
   <script src="demo-data.js"></script>
   <script src="app.js"></script>

@@ -1,0 +1,672 @@
+{
+ "name": "{timestamp}/",
+ "note": "One backup. The name is its start time in UTC, such as 20260410T020000Z",
+ "children": [
+  {
+   "name": "_indexes/",
+   "note": "Start here. What was saved, and what went wrong",
+   "children": [
+    {
+     "name": "manifest.json",
+     "note": "Times, counts, and whether the backup finished",
+     "code": "inventory.Inventory.write",
+     "sample": {
+      "tool": "ado-backup",
+      "started_at": "2026-04-10T02:00:00+00:00",
+      "total_entities": 312,
+      "total_errors": 0,
+      "complete": true,
+      "projects": [
+       "MyProject"
+      ]
+     }
+    },
+    {
+     "name": "inventory.json",
+     "note": "Every saved item, with a fingerprint (SHA-256) for each file",
+     "code": "inventory.Inventory.add",
+     "sample": [
+      {
+       "category": "boards",
+       "name": "MyProject/tags",
+       "count": 12,
+       "path": "ado-backup/…/boards/tags.json",
+       "sha256": "9f86d081884c7d65…"
+      }
+     ]
+    },
+    {
+     "name": "log.jsonl",
+     "note": "The full log. One line for each message. Known secrets are removed",
+     "code": "runlog.saved_log",
+     "sample": {
+      "timestamp": "2026-04-10T02:00:04.120+00:00",
+      "level": "INFO",
+      "source": "orchestrator",
+      "message": "Started git for 'MyProject'"
+     }
+    },
+    {
+     "name": "errors.jsonl",
+     "note": "Anything that could not be saved. Missing if there were no errors",
+     "code": "inventory.Inventory.add_error",
+     "rare": true,
+     "sample": {
+      "category": "pipelines",
+      "name": "MyProject/runs/5/logs/1",
+      "error": "403 access denied",
+      "detail": "",
+      "timestamp": "2026-04-10T02:00:30+00:00"
+     }
+    },
+    {
+     "name": "verification_report.json",
+     "note": "Results of --verify. Missing if it was not used",
+     "code": "verify._write_report",
+     "rare": true
+    }
+   ]
+  },
+  {
+   "name": "org/",
+   "note": "Data for the whole organisation",
+   "children": [
+    {
+     "name": "users.json",
+     "note": "Users. Holds names and email addresses",
+     "code": "scopes.org.backup_org"
+    },
+    {
+     "name": "groups.json",
+     "note": "Groups"
+    },
+    {
+     "name": "memberships.json",
+     "note": "Who is in each group"
+    },
+    {
+     "name": "service_principals.json",
+     "note": "Service principals"
+    },
+    {
+     "name": "agent_pools.json",
+     "note": "Agent pools"
+    },
+    {
+     "name": "service_hooks.json",
+     "note": "Service hooks. Webhook addresses are kept"
+    },
+    {
+     "name": "notification_subscriptions.json",
+     "note": "Notification settings"
+    },
+    {
+     "name": "processes.json",
+     "note": "Work item processes"
+    },
+    {
+     "name": "processes/",
+     "note": "Details of each process",
+     "children": [
+      {
+       "name": "{process}/",
+       "note": "One folder for each process",
+       "children": [
+        {
+         "name": "work_item_types.json",
+         "note": "Work item types"
+        },
+        {
+         "name": "fields.json",
+         "note": "Fields"
+        },
+        {
+         "name": "behaviors.json",
+         "note": "Backlog levels"
+        },
+        {
+         "name": "rules/",
+         "note": "Rules",
+         "children": [
+          {
+           "name": "{type}.json",
+           "note": "Rules for one work item type"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "permissions/",
+     "note": "Who can do what",
+     "code": "scopes.permissions.backup_permissions",
+     "children": [
+      {
+       "name": "security_namespaces.json",
+       "note": "Kinds of permission"
+      },
+      {
+       "name": "acls/",
+       "note": "Access lists",
+       "children": [
+        {
+         "name": "{namespace}.json",
+         "note": "One access list file for each kind"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "artifacts/",
+     "note": "Package feeds shared by the whole organisation",
+     "code": "scopes.artifacts.backup_artifacts",
+     "children": [
+      {
+       "name": "feeds.json",
+       "note": "Package feeds"
+      },
+      {
+       "name": "feed_{name}_packages.json",
+       "note": "Packages and their versions"
+      },
+      {
+       "name": "feed_{name}_permissions.json",
+       "note": "Who can use the feed"
+      },
+      {
+       "name": "feed_{name}_retentionpolicies.json",
+       "note": "How long packages are kept"
+      },
+      {
+       "name": "feed_{name}_views.json",
+       "note": "Feed views"
+      },
+      {
+       "name": "files/",
+       "note": "Package files. Only with --package-files",
+       "rare": true,
+       "children": [
+        {
+         "name": "{feed}/",
+         "note": "One folder for each feed",
+         "children": [
+          {
+           "name": "{type}/",
+           "note": "nuget, npm, pypi, maven or upack",
+           "children": [
+            {
+             "name": "{package}/",
+             "note": "One folder for each package",
+             "children": [
+              {
+               "name": "{version}/",
+               "note": "One folder for each version",
+               "children": [
+                {
+                 "name": "{file}",
+                 "note": "The package file"
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "projects/",
+   "note": "One folder for each project",
+   "children": [
+    {
+     "name": "{project}/",
+     "note": "One project",
+     "children": [
+      {
+       "name": "metadata/",
+       "note": "About the project",
+       "code": "scopes.projects.backup_project_metadata",
+       "children": [
+        {
+         "name": "project.json",
+         "note": "Project settings"
+        },
+        {
+         "name": "teams.json",
+         "note": "Teams"
+        },
+        {
+         "name": "team_members/",
+         "note": "Members",
+         "children": [
+          {
+           "name": "{team}.json",
+           "note": "Members of one team"
+          }
+         ]
+        },
+        {
+         "name": "areas.json",
+         "note": "Area paths"
+        },
+        {
+         "name": "iterations.json",
+         "note": "Sprint paths"
+        }
+       ]
+      },
+      {
+       "name": "git/",
+       "note": "Code",
+       "code": "scopes.git.backup_git",
+       "children": [
+        {
+         "name": "repos.json",
+         "note": "List of repositories"
+        },
+        {
+         "name": "policies.json",
+         "note": "Branch policies"
+        },
+        {
+         "name": "{repo}_branches.json",
+         "note": "Branch list"
+        },
+        {
+         "name": "{repo}_tags.json",
+         "note": "Tag list"
+        },
+        {
+         "name": "{repo}/",
+         "note": "Full Git copy: every branch, tag and commit. Restore it with ado-restore",
+         "code": "azcli.git_clone",
+         "repo": true,
+         "children": [
+          {
+           "name": "…",
+           "note": "Git files"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "name": "pull_requests/",
+       "note": "Pull requests",
+       "code": "scopes.pull_requests.backup_pull_requests",
+       "children": [
+        {
+         "name": "{repo}/",
+         "note": "One folder for each repository",
+         "children": [
+          {
+           "name": "pull_requests.json",
+           "note": "All pull requests"
+          },
+          {
+           "name": "{id}/",
+           "note": "One pull request",
+           "children": [
+            {
+             "name": "threads.json",
+             "note": "Comments"
+            },
+            {
+             "name": "work_items.json",
+             "note": "Linked work items"
+            },
+            {
+             "name": "labels.json",
+             "note": "Labels"
+            },
+            {
+             "name": "iterations.json",
+             "note": "Each push to it"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "name": "boards/",
+       "note": "Work items and boards",
+       "code": "scopes.boards.backup_boards",
+       "children": [
+        {
+         "name": "work_items/",
+         "note": "Every work item",
+         "code": "scopes.boards._work_item",
+         "children": [
+          {
+           "name": "index.json",
+           "note": "List of IDs"
+          },
+          {
+           "name": "{id}.json",
+           "note": "All fields and links"
+          },
+          {
+           "name": "{id}_revisions.json",
+           "note": "Full history"
+          },
+          {
+           "name": "{id}_comments.json",
+           "note": "Comments"
+          },
+          {
+           "name": "{id}/",
+           "note": "Extra files for one item",
+           "rare": true,
+           "children": [
+            {
+             "name": "attachments/",
+             "note": "Attached files",
+             "children": [
+              {
+               "name": "{file}",
+               "note": "The attached file"
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "name": "deleted_work_items.json",
+         "note": "Items in the recycle bin"
+        },
+        {
+         "name": "queries.json",
+         "note": "Saved queries"
+        },
+        {
+         "name": "tags.json",
+         "note": "Tags"
+        },
+        {
+         "name": "fields.json",
+         "note": "Fields"
+        },
+        {
+         "name": "delivery_plans.json",
+         "note": "Delivery plans"
+        },
+        {
+         "name": "process_configuration.json",
+         "note": "Backlog settings"
+        },
+        {
+         "name": "teams/",
+         "note": "Boards for each team",
+         "children": [
+          {
+           "name": "{team}/",
+           "note": "One team",
+           "children": [
+            {
+             "name": "settings.json",
+             "note": "Team settings"
+            },
+            {
+             "name": "field_values.json",
+             "note": "Team areas"
+            },
+            {
+             "name": "boards.json",
+             "note": "Board list"
+            },
+            {
+             "name": "board_{name}.json",
+             "note": "Columns and rows of one board"
+            },
+            {
+             "name": "iterations.json",
+             "note": "Sprints"
+            },
+            {
+             "name": "capacity_{sprint}.json",
+             "note": "Capacity for one sprint"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "name": "pipelines/",
+       "note": "Pipelines",
+       "code": "scopes.pipelines.backup_pipelines",
+       "children": [
+        {
+         "name": "pipelines.json",
+         "note": "Pipeline list"
+        },
+        {
+         "name": "definitions/",
+         "note": "Full settings",
+         "children": [
+          {
+           "name": "{id}.json",
+           "note": "One pipeline"
+          }
+         ]
+        },
+        {
+         "name": "release_definitions.json",
+         "note": "Classic release list"
+        },
+        {
+         "name": "release_definitions/",
+         "note": "Full classic releases",
+         "children": [
+          {
+           "name": "{id}.json",
+           "note": "One classic release"
+          }
+         ]
+        },
+        {
+         "name": "variable_groups.json",
+         "note": "Variable groups. Secret values are removed"
+        },
+        {
+         "name": "service_connections.json",
+         "note": "Service connections. Known secrets are removed"
+        },
+        {
+         "name": "environments.json",
+         "note": "Environments"
+        },
+        {
+         "name": "secure_files.json",
+         "note": "Secure file names only"
+        },
+        {
+         "name": "task_groups.json",
+         "note": "Task groups"
+        },
+        {
+         "name": "queues.json",
+         "note": "Agent queues"
+        },
+        {
+         "name": "runs_index.json",
+         "note": "Run history"
+        },
+        {
+         "name": "logs/",
+         "note": "Run logs",
+         "children": [
+          {
+           "name": "{run}/",
+           "note": "One run",
+           "children": [
+            {
+             "name": "{log}.txt",
+             "note": "One log file"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "name": "artifacts/",
+       "note": "Package feeds owned by the project",
+       "code": "scopes.artifacts.backup_artifacts",
+       "children": [
+        {
+         "name": "feeds.json",
+         "note": "Package feeds"
+        },
+        {
+         "name": "feed_{name}_packages.json",
+         "note": "Packages and their versions"
+        },
+        {
+         "name": "feed_{name}_permissions.json",
+         "note": "Who can use the feed"
+        },
+        {
+         "name": "feed_{name}_retentionpolicies.json",
+         "note": "How long packages are kept"
+        },
+        {
+         "name": "feed_{name}_views.json",
+         "note": "Feed views"
+        },
+        {
+         "name": "files/",
+         "note": "Package files. Only with --package-files",
+         "rare": true,
+         "children": [
+          {
+           "name": "{feed}/",
+           "note": "One folder for each feed",
+           "children": [
+            {
+             "name": "{type}/",
+             "note": "nuget, npm, pypi, maven or upack",
+             "children": [
+              {
+               "name": "{package}/",
+               "note": "One folder for each package",
+               "children": [
+                {
+                 "name": "{version}/",
+                 "note": "One folder for each version",
+                 "children": [
+                  {
+                   "name": "{file}",
+                   "note": "The package file"
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "name": "dashboards/",
+       "note": "Azure DevOps dashboards",
+       "code": "scopes.dashboards.backup_dashboards",
+       "children": [
+        {
+         "name": "dashboards.json",
+         "note": "Dashboard list"
+        },
+        {
+         "name": "{name}_{id}.json",
+         "note": "One dashboard and its widgets"
+        }
+       ]
+      },
+      {
+       "name": "wikis/",
+       "note": "Wikis",
+       "code": "scopes.wikis.backup_wikis",
+       "children": [
+        {
+         "name": "wikis.json",
+         "note": "Wiki list"
+        },
+        {
+         "name": "wiki_{name}_pages.json",
+         "note": "Page tree"
+        },
+        {
+         "name": "{name}.git/",
+         "note": "Full Git copy of a project wiki",
+         "code": "azcli.git_clone",
+         "children": [
+          {
+           "name": "…",
+           "note": "Git files"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "name": "test_plans/",
+       "note": "Test plans",
+       "code": "scopes.testplans.backup_testplans",
+       "children": [
+        {
+         "name": "plans.json",
+         "note": "Plan list"
+        },
+        {
+         "name": "configurations.json",
+         "note": "Configurations"
+        },
+        {
+         "name": "variables.json",
+         "note": "Variables"
+        },
+        {
+         "name": "{plan}/",
+         "note": "One plan",
+         "children": [
+          {
+           "name": "suites.json",
+           "note": "Suites"
+          },
+          {
+           "name": "suite_{id}_cases.json",
+           "note": "Test cases"
+          },
+          {
+           "name": "suite_{id}_points.json",
+           "note": "Test points"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

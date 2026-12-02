@@ -1,1 +1,1 @@
-"""Azure DevOps Backup Utility."""
+"""ADO Backup Utility."""

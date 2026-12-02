@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import datetime
 import functools
+import io
 import json
 import logging
 import os
+import re
 from pathlib import Path
 
 import azure.functions as func
 
-from . import alerts, health, list_runs, read_errors, read_json, valid_id
+from . import alerts, health, list_runs, read_errors, read_json, read_log, valid_id
 
 app = func.FunctionApp(http_auth_level=func.AuthLevel.ANONYMOUS)
 _FRONTEND = Path(__file__).resolve().parent.parent / "frontend"
@@ -117,6 +119,11 @@ def _prefix(run: dict) -> str:
     return f"{run['host']}/{run['org']}/{run['timestamp']}"
 
 
+def ascii_name(text: str) -> str:
+    """Only characters that are safe in a response header."""
+    return re.sub(r"[^A-Za-z0-9_-]", "_", text)
+
+
 def _missing() -> func.HttpResponse:
     return _json({"error": "Backup not found"}, 404)
 
@@ -190,6 +197,37 @@ def get_verification(req: func.HttpRequest) -> func.HttpResponse:
     rows = sorted(report.get("results") or [], key=lambda r: order.get(r.get("status"), 3))
     return _json({"exists": True, "summary": report.get("summary"), "verified_at": report.get("verified_at"),
                   **_page(req, rows, ("item", "project", "category", "note"))})
+
+
+_LEVELS = {"DEBUG": 10, "INFO": 20, "WARNING": 30, "ERROR": 40, "CRITICAL": 50}
+
+
+@app.route(route=_BACKUP + "/log", methods=["GET"])
+@require_login
+def get_log(req: func.HttpRequest) -> func.HttpResponse:
+    run, _ = _find(req)
+    if run is None:
+        return _missing()
+    text, cut = read_log(_prefix(run))
+    if req.params.get("download") and text is not None:
+        name = f"backup-log-{ascii_name(run['org'])}-{run['timestamp']}{'-newest-part' if cut else ''}.jsonl"
+        return func.HttpResponse(text, mimetype="application/x-ndjson",
+                                 headers={"Content-Disposition": f'attachment; filename="{name}"'})
+    least, words = _LEVELS.get(req.params.get("level", ""), 0), req.params.get("q", "").lower()
+    start, limit = _number(req, "offset", 0, 10**9), _number(req, "limit", 200, 500)
+    total, rows = 0, []
+    for line in io.StringIO(text or ""):
+        try:
+            row = json.loads(line)
+            number = _LEVELS.get(row["level"], 50)
+        except (ValueError, KeyError, TypeError):  # a line cut short by a crash is still shown
+            row, number = {"timestamp": "", "level": "ERROR", "source": "", "message": line.strip()}, 40
+        if number < least or (words and words not in f"{row.get('source')} {row.get('message')}".lower()):
+            continue
+        if start <= total < start + limit:
+            rows.append(row)
+        total += 1
+    return _json({"exists": text is not None, "cut": cut, "total": total, "rows": rows})
 
 
 @app.route(route=_BACKUP + "/changes", methods=["GET"])

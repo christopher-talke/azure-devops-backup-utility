@@ -1,4 +1,4 @@
-# Observability Dashboard
+# Dashboard
 
 "Healthy" means no problems were found in the backup records. Test a restore now and then too.
 
@@ -15,14 +15,15 @@ It never changes or downloads your backups. It reads the `_indexes/` files and c
 - **Each project:** what was saved and what failed
 - **Errors**, grouped, with a suggested fix
 - **Changes** since the previous backup
+- **The full log** of each backup, with search and download
 - **Search** across saved items and checks
 - **[Alerts](./alerts)** by email, Teams and webhook
 
 ## Preview
 
-The picture shows made-up data.
+The picture shows made-up data. The layout is meant to feel familiar if you use Azure DevOps. This is an independent project. It is not made, endorsed or supported by Microsoft. Azure DevOps is a Microsoft trademark.
 
-![ADO Backup Dashboard](../public/images/dashboard-preview.png)
+![ADO Backup Utility dashboard](../public/images/dashboard-preview.png)
 
 ## Next Steps
 

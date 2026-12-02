@@ -17,8 +17,8 @@ from azure.storage.blob import ContainerClient
 
 _CACHE_SECONDS = 300
 _MIN_REFRESH_SECONDS = 15
-_SEGMENT = re.compile(r"^[\w.-]+$")
-_STAMP = re.compile(r"^\d{8}T\d{6}Z$")
+_SEGMENT = re.compile(r"[\w.-]+")
+_STAMP = re.compile(r"[0-9]{8}T[0-9]{6}Z")
 
 _lock = threading.Lock()
 _client = None
@@ -43,7 +43,8 @@ def get_container_client() -> ContainerClient:
 
 
 def valid_id(host: str, org: str, stamp: str) -> bool:
-    return all(_SEGMENT.match(p) and ".." not in p for p in (host, org)) and bool(_STAMP.match(stamp))
+    # fullmatch, because "$" also accepts a line break at the end.
+    return all(_SEGMENT.fullmatch(p) and p != "." and ".." not in p for p in (host, org)) and bool(_STAMP.fullmatch(stamp))
 
 
 def read_text(path: str) -> str | None:
@@ -59,6 +60,24 @@ def read_text(path: str) -> str | None:
 def read_json(path: str):
     text = read_text(path)
     return None if text is None else json.loads(text)
+
+
+_LOG_LIMIT = 50_000_000  # bytes; a longer log shows its newest part
+
+
+def read_log(prefix: str) -> tuple[str | None, bool]:
+    """Return (text, cut). Text is None if this backup has no log."""
+    blob = get_container_client().get_blob_client(f"{prefix}/_indexes/log.jsonl")
+    try:
+        size = blob.get_blob_properties().size
+        if size <= _LOG_LIMIT:
+            return blob.download_blob().readall().decode("utf-8", "replace"), False
+        data = blob.download_blob(offset=size - _LOG_LIMIT, length=_LOG_LIMIT).readall()
+        return data.split(b"\n", 1)[-1].decode("utf-8", "replace"), True
+    except ResourceNotFoundError as exc:
+        if getattr(exc, "error_code", None) == "ContainerNotFound":
+            raise
+        return None, False
 
 
 def read_errors(prefix: str) -> list[dict]:

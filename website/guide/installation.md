@@ -20,7 +20,7 @@
 | Git LFS | Needed only if a repository uses it |
 | Git | Any recent version |
 
-There are **no external Python dependencies**. The tool uses only the Python standard library.
+The tool needs **no extra Python packages**. If PyYAML is installed, it is used to read settings. See [everything it depends on](/reference/dependencies).
 
 ## Installation
 
@@ -46,7 +46,7 @@ ado-backup --help
 
 ## Azure CLI Setup
 
-The tool requires the Azure CLI with the DevOps extension. If the extension is not installed, the tool will attempt to install it automatically.
+The tool requires the Azure CLI with the DevOps extension. If the extension is not installed, the tool will attempt to install the newest version automatically.
 
 To install manually:
 

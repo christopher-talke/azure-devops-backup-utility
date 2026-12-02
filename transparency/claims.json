@@ -1,0 +1,429 @@
+[
+  {
+    "id": "read-only",
+    "group": "Backup requests",
+    "claim": "The backup only reads. It makes GET requests, plus two POST requests that search and fetch work items.",
+    "code": [
+      "azcli.invoke",
+      "export.Exporter.fetch",
+      "scopes.boards._work_items"
+    ],
+    "tests": [
+      "test_transparency.TestScan.test_backup_only_reads"
+    ],
+    "limit": "`ado-restore --apply` does write. It is a separate command. `az devops configure` also changes your local Azure CLI settings."
+  },
+  {
+    "id": "no-telemetry",
+    "group": "Where data goes",
+    "claim": "The backup tool has no tracking or analytics. It connects to the network only through Azure CLI, Git and one package download function.",
+    "code": [
+      "azcli._run_az",
+      "azcli.git_clone",
+      "azcli.http_download"
+    ],
+    "tests": [
+      "test_transparency.TestScan.test_network_code_is_in_one_file"
+    ],
+    "limit": "Azure CLI may send its own usage data to Microsoft. The optional dashboard connects to Azure Storage and to the alert services you set up."
+  },
+  {
+    "id": "pat-env",
+    "group": "Your token",
+    "claim": "The token is passed to Azure CLI and Git in environment variables, not in command arguments.",
+    "code": [
+      "orchestrator._run",
+      "azcli.git_env"
+    ],
+    "tests": [
+      "test_transparency.TestClaims.test_git_token_is_not_an_argument"
+    ],
+    "limit": ""
+  },
+  {
+    "id": "pat-git-config",
+    "group": "Your token",
+    "claim": "The token is not saved in a cloned repository's Git settings.",
+    "code": [
+      "azcli.git_env",
+      "azcli.git_clone"
+    ],
+    "tests": [],
+    "limit": ""
+  },
+  {
+    "id": "pat-errors",
+    "group": "Your token",
+    "claim": "The token is removed from errors saved to errors.jsonl.",
+    "code": [
+      "inventory.Inventory.add_error",
+      "azcli._scrub_pat"
+    ],
+    "tests": [
+      "test_azcli.TestGitClonePATScrubbing.test_pat_scrubbed_from_error_message",
+      "test_transparency.TestClaims.test_saved_errors_have_no_token"
+    ],
+    "limit": "It looks for the exact token text. An encoded copy would not be found."
+  },
+  {
+    "id": "log-secrets",
+    "group": "Your token",
+    "claim": "The token, its encoded forms and common kinds of secret are removed from the saved log.",
+    "code": [
+      "runlog.scrub"
+    ],
+    "tests": [
+      "test_runlog.TestScrub.test_secrets_are_removed"
+    ],
+    "limit": "It looks for known patterns. The log still holds project, repository and item names, and error text from Azure DevOps."
+  },
+  {
+    "id": "pat-redirect",
+    "group": "Your token",
+    "claim": "The token is not sent on when a package download moves to another host.",
+    "code": [
+      "azcli._NoAuthRedirect"
+    ],
+    "tests": [
+      "test_restore_and_files.TestDownload.test_pat_is_not_sent_to_another_host"
+    ],
+    "limit": ""
+  },
+  {
+    "id": "secret-names",
+    "group": "Removing secrets",
+    "claim": "Fields with known secret names are blanked out before JSON is saved.",
+    "code": [
+      "redact.redact_dict",
+      "redact.SENSITIVE_KEYS",
+      "export.Exporter.save"
+    ],
+    "tests": [
+      "test_redact.TestRedact.test_redact_password",
+      "test_redact.TestRedact.test_redact_nested",
+      "test_redact.TestRedact.test_redact_case_insensitive_keys"
+    ],
+    "limit": "It matches whole field names. A secret in a field with any other name is kept. Examples are a webhook address, a description or a comment."
+  },
+  {
+    "id": "secret-paths",
+    "group": "Removing secrets",
+    "claim": "Some fixed JSON paths are blanked out.",
+    "code": [
+      "redact.redact_dict",
+      "redact.SENSITIVE_PATHS"
+    ],
+    "tests": [
+      "test_redact.TestRedact.test_redact_authorization_parameters_path"
+    ],
+    "limit": "A path counts from the top of each saved item, so the same names deeper inside are not matched."
+  },
+  {
+    "id": "secret-flag",
+    "group": "Removing secrets",
+    "claim": "A value marked isSecret is blanked out.",
+    "code": [
+      "redact._has_secret_sibling",
+      "redact.redact_dict"
+    ],
+    "tests": [
+      "test_contract.TestWholeBackup.test_every_request_is_valid_and_nothing_fails"
+    ],
+    "limit": ""
+  },
+  {
+    "id": "acl-tokens",
+    "group": "Removing secrets",
+    "claim": "Access list token fields are kept on purpose. They name the protected object.",
+    "code": [
+      "scopes.permissions.backup_permissions"
+    ],
+    "tests": [
+      "test_contract.TestWholeBackup.test_every_request_is_valid_and_nothing_fails"
+    ],
+    "limit": ""
+  },
+  {
+    "id": "personal-data",
+    "group": "Personal data",
+    "claim": "Personal data is NOT removed. Names, email addresses, comments and access lists are saved.",
+    "code": [
+      "redact.redact_dict",
+      "scopes.org.backup_org"
+    ],
+    "tests": [
+      "test_transparency.TestClaims.test_personal_data_is_kept"
+    ],
+    "limit": "There is no setting to remove it."
+  },
+  {
+    "id": "private-folders",
+    "group": "Files",
+    "claim": "JSON folders are limited to your user (0700) on Linux and macOS.",
+    "code": [
+      "writers._secure_mkdir"
+    ],
+    "tests": [
+      "test_transparency.TestClaims.test_json_folders_are_private"
+    ],
+    "limit": "It also changes every parent folder you own to 0700, not only new ones. Choose the output folder with care."
+  },
+  {
+    "id": "safe-names",
+    "group": "Files",
+    "claim": "Names from Azure DevOps cannot write outside the backup folder.",
+    "code": [
+      "paths.safe_name"
+    ],
+    "tests": [
+      "test_paths.TestSafeName.test_special_chars",
+      "test_transparency.TestClaims.test_names_cannot_leave_the_folder"
+    ],
+    "limit": ""
+  },
+  {
+    "id": "output-dir",
+    "group": "Files",
+    "claim": "An output folder that contains .. is refused.",
+    "code": [
+      "config.BackupConfig.validate"
+    ],
+    "tests": [
+      "test_transparency.TestClaims.test_output_folder_with_dots_is_refused"
+    ],
+    "limit": ""
+  },
+  {
+    "id": "archive-check",
+    "group": "Files",
+    "claim": "An archive is read back before the original folder is deleted.",
+    "code": [
+      "compress.compress_directory"
+    ],
+    "tests": [
+      "test_compress.TestCompressDirectory.test_creates_archive_and_removes_source"
+    ],
+    "limit": "It reads the list of files. It does not compare every byte."
+  },
+  {
+    "id": "checksums",
+    "group": "Checking backups",
+    "claim": "Each listed file has a SHA-256 checksum.",
+    "code": [
+      "inventory.Inventory.add",
+      "writers.file_hash"
+    ],
+    "tests": [
+      "test_transparency.TestClaims.test_listed_files_have_a_checksum"
+    ],
+    "limit": "Folders, such as cloned repositories and Universal packages, have no checksum."
+  },
+  {
+    "id": "manifest",
+    "group": "Checking backups",
+    "claim": "The manifest records times, counts, errors, limits and whether the run finished.",
+    "code": [
+      "inventory.Inventory.write"
+    ],
+    "tests": [
+      "test_regressions.TestSummary.test_summary_counts_each_project"
+    ],
+    "limit": ""
+  },
+  {
+    "id": "full-log",
+    "group": "Checking backups",
+    "claim": "The full log is saved with every backup, whatever is shown on screen.",
+    "code": [
+      "runlog.saved_log",
+      "orchestrator.run_backup"
+    ],
+    "tests": [
+      "test_runlog.TestSavedLog.test_full_detail_is_saved_for_every_compress_mode",
+      "test_runlog.TestSavedLog.test_a_crash_is_in_the_log"
+    ],
+    "limit": "With --compress all, the copy inside the archive stops when compression starts. The copy beside it is complete."
+  },
+  {
+    "id": "live-check",
+    "group": "Checking backups",
+    "claim": "--verify compares a few random items with Azure DevOps.",
+    "code": [
+      "verify.verify_backup"
+    ],
+    "tests": [
+      "test_contract.TestWholeBackup.test_every_request_is_valid_and_nothing_fails",
+      "test_verify.TestVerifyWorkItems.test_verify_work_item_fail"
+    ],
+    "limit": "It checks samples, not the whole backup."
+  },
+  {
+    "id": "live-skip",
+    "group": "Checking backups",
+    "claim": "Items changed after the backup started are skipped.",
+    "code": [
+      "verify._verify_work_items"
+    ],
+    "tests": [
+      "test_verify.TestVerifyWorkItems.test_verify_work_item_skip_fresh"
+    ],
+    "limit": ""
+  },
+  {
+    "id": "exit-codes",
+    "group": "Checking backups",
+    "claim": "Problems give a non-zero exit code.",
+    "code": [
+      "orchestrator._run"
+    ],
+    "tests": [
+      "test_regressions.TestExitCodes.test_outcomes"
+    ],
+    "limit": ""
+  },
+  {
+    "id": "complete-lists",
+    "group": "Reading data",
+    "claim": "A list that is too long to finish reports an error. It is not cut short.",
+    "code": [
+      "azcli._invoke"
+    ],
+    "tests": [
+      "test_regressions.TestInvoke.test_refuses_to_truncate",
+      "test_regressions.TestInvoke.test_top_skip_paging",
+      "test_regressions.TestInvoke.test_follows_extension_token"
+    ],
+    "limit": "--max-items and --since limit what is saved, because you asked for that."
+  },
+  {
+    "id": "retries",
+    "group": "Reading data",
+    "claim": "Requests that fail because the server is busy are tried again, waiting longer each time.",
+    "code": [
+      "backoff.retry",
+      "azcli._run_az"
+    ],
+    "tests": [
+      "test_backoff.TestRetry.test_retry_then_success",
+      "test_azcli.TestRunAz.test_throttle_429"
+    ],
+    "limit": ""
+  },
+  {
+    "id": "errors-recorded",
+    "group": "Reading data",
+    "claim": "A failed request is recorded and the backup keeps going.",
+    "code": [
+      "export.Exporter.export",
+      "inventory.Inventory.add_error"
+    ],
+    "tests": [
+      "test_regressions.TestExitCodes.test_outcomes"
+    ],
+    "limit": "Data your account cannot see may be left out without an error."
+  },
+  {
+    "id": "coverage",
+    "group": "Reading data",
+    "claim": "The list of saved data comes from the source code.",
+    "code": [
+      "orchestrator._run"
+    ],
+    "tests": [
+      "test_contract.TestWholeBackup.test_every_request_is_valid_and_nothing_fails",
+      "test_transparency.TestScan.test_every_request_is_documented"
+    ],
+    "limit": ""
+  },
+  {
+    "id": "git-copies",
+    "group": "Reading data",
+    "claim": "Git copies hold every branch, tag and commit, plus Git LFS files.",
+    "code": [
+      "azcli.git_clone",
+      "azcli._fetch_lfs"
+    ],
+    "tests": [
+      "test_restore_and_files.TestGit.test_backup_then_restore",
+      "test_restore_and_files.TestGit.test_missing_lfs_is_an_error"
+    ],
+    "limit": ""
+  },
+  {
+    "id": "work-items",
+    "group": "Reading data",
+    "claim": "Work items include fields, links, comments, history and attachments.",
+    "code": [
+      "scopes.boards._work_item",
+      "scopes.boards._deleted"
+    ],
+    "tests": [
+      "test_regressions.TestListing.test_work_items_page_and_stay_in_project",
+      "test_contract.TestWholeBackup.test_every_request_is_valid_and_nothing_fails"
+    ],
+    "limit": "Deleted items are saved without their full history."
+  },
+  {
+    "id": "restore",
+    "group": "Restoring",
+    "claim": "Restore checks first, refuses a repository that is not empty, then compares branches and tags.",
+    "code": [
+      "restore.restore"
+    ],
+    "tests": [
+      "test_restore_and_files.TestGit.test_backup_then_restore"
+    ],
+    "limit": "Only Git repositories and project wikis can be restored."
+  },
+  {
+    "id": "no-packages",
+    "group": "Dependencies",
+    "claim": "The backup tool needs no extra Python packages.",
+    "code": [
+      "config.load_yaml"
+    ],
+    "tests": [
+      "test_transparency.TestScan.test_only_optional_package_is_yaml"
+    ],
+    "limit": "It uses PyYAML if you already have it. It also needs Azure CLI, its DevOps extension and Git, which have their own dependencies."
+  },
+  {
+    "id": "extension-install",
+    "group": "Dependencies",
+    "claim": "If Azure CLI's DevOps extension is missing, the tool installs it.",
+    "code": [
+      "azcli.ensure_devops_extension"
+    ],
+    "tests": [],
+    "limit": "It installs the newest version, which is not pinned or checked by this tool."
+  },
+  {
+    "id": "schedules",
+    "group": "Other",
+    "claim": "Samples run the backup on a schedule.",
+    "code": [
+      "examples/azure-pipelines.yml",
+      "examples/azure-pipelines-blob-storage.yml",
+      "examples/github-actions-backup.yml",
+      "examples/github-actions-blob-storage.yml",
+      "examples/github-actions-s3.yml"
+    ],
+    "tests": [],
+    "limit": "The samples install other software and use other people's pipeline actions. Read them first."
+  },
+  {
+    "id": "dashboard",
+    "group": "Other",
+    "claim": "The optional dashboard shows backup health and sends alerts.",
+    "code": [
+      "dashboard.api.health.assess",
+      "dashboard.api.alerts.run"
+    ],
+    "tests": [
+      "test_dashboard.TestHealth.test_status",
+      "test_dashboard.TestAlerts.test_when_alerts_are_sent",
+      "test_dashboard.TestLogin.test_every_route_is_protected"
+    ],
+    "limit": "It is a separate program with its own packages."
+  }
+]

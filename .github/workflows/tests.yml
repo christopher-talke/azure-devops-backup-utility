@@ -16,8 +16,8 @@ jobs:
       matrix:
         python: ["3.9", "3.12", "3.14"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: ${{ matrix.python }}
       - if: matrix.python == '3.12'
@@ -25,3 +25,33 @@ jobs:
       - run: python -m unittest discover -s tests
         env:
           PYTHONPATH: src
+
+  transparency:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - run: python tools/transparency.py check
+      - name: Website must build
+        run: npm ci && npm run build
+        working-directory: website
+      - name: Lock files must match
+        run: |
+          pip install --require-hashes --only-binary :all: -r tools/build-requirements.lock
+          pip install --dry-run --require-hashes --only-binary :all: -r dashboard/requirements.lock
+      - name: SBOMs and package must build
+        run: |
+          python -m build --wheel --no-isolation
+          python tools/sbom.py build dist
+          python tools/sbom.py embed dist/*.whl dist/ado-backup-[0-9]*.cdx.json
+          python tools/sbom.py verify dist/*.whl
+          pip install --no-deps dist/*.whl
+          ado-backup --help
+          python -c "import importlib.metadata as m, json; f = [f for f in m.files('ado-backup') if '/sboms/' in str(f)]; assert len(f) == 1; json.loads(f[0].read_text())"

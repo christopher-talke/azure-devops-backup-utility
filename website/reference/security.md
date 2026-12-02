@@ -1,39 +1,56 @@
 # Security & Redaction
 
+<!--@include: ../parts/generated/stamp.md-->
+
 Known secret fields in saved JSON are removed. Git history, attachments, package files, logs and free text are saved as they are, and the tool does not encrypt backups. Keep them in private, encrypted storage.
 
-## Credential Handling
+::: danger Personal data is not removed
+Names, email addresses, comments and access lists are saved. There is no setting to remove them.
+:::
 
-- The PAT is passed to Git and Azure CLI through environment variables, not command arguments
-- Git clone authentication uses `GIT_CONFIG_COUNT` / `GIT_CONFIG_KEY` / `GIT_CONFIG_VALUE` environment variables with Base64-encoded Basic auth, so it stays out of `argv` and the git config on disk
-- Error messages written to `errors.jsonl` are scrubbed of PAT values before persisting (both at the orchestrator level and within each scope module)
+## Your token
 
-## Field Redaction
+- It is passed to Git and Azure CLI in environment variables, not command arguments. [Git code](src:azcli.git_env) · [Azure CLI code](src:orchestrator._run)
+- Git gets it through `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_0` and `GIT_CONFIG_VALUE_0`, so it is not saved in the Git settings on disk. [Code](src:azcli.git_env)
+- It is removed from errors saved to `errors.jsonl`. Only the exact token text is found, not encoded copies. [Code](src:inventory.Inventory.add_error)
+- It, its encoded forms and common kinds of secret are removed from the saved log. Names and error text are kept. [Code](src:runlog.scrub)
+- It is removed from package downloads that move to another host. [Code](src:azcli._NoAuthRedirect)
 
-Fields matching the following names (case-insensitive) are replaced with `***REDACTED***`:
+## What is blanked out
 
-`password`, `secret`, `token`, `privatekey`, `private_key`, `certificate`, `apikey`, `api_key`, `accesstoken`, `access_token`, `connectionstring`, `connection_string`, `securefileid`, `client_secret`, `clientsecret`, `sas_token`, `sastoken`, `encrypted_value`, `encryptedvalue`, `credentials`, `subscription_key`, `subscriptionkey`
+Matching values become `***REDACTED***` [before JSON is saved](src:export.Exporter.save). [The function that does it](src:redact.redact_dict).
 
-## Path Redaction
+### Field names
 
-The following dot-separated JSON paths are redacted:
+Capital letters do not matter. [The list in the code](src:redact.SENSITIVE_KEYS):
 
-- `authorization.parameters`
-- `configuration.value`
-- `data.accesstoken`
+<!--@include: ../parts/generated/secret-names.md-->
 
-## Contextual Redaction
+### Paths
 
-Objects containing `"isSecret": true` (or `issecret`, `is_secret`) have their `value` field redacted automatically. This catches Azure DevOps variable group secrets where the key name is generic.
+Counted from the top of each saved item. [The list in the code](src:redact.SENSITIVE_PATHS):
 
-## Exceptions
+<!--@include: ../parts/generated/secret-paths.md-->
 
-- Access list `token` fields are kept. They name the protected object and are not secrets.
-- Package downloads use HTTPS directly. The PAT is removed when a download moves to another host.
+### Marked as secret
 
-## Output Hardening
+If an object has `isSecret`, `issecret` or `is_secret` set to true, its `value` is blanked out. [Code](src:redact._has_secret_sibling)
 
-- Backup directories are created with `0700` permissions on Unix systems
-- File names derived from API data are sanitised to prevent path traversal (`..` is stripped)
-- The `output_dir` config value is validated to reject `..` path components
-- Compression operations verify the archive is readable before deleting the source directory
+## What is not blanked out
+
+- Personal data. [The function has no rule for it](src:redact.redact_dict)
+- Secrets in fields with other names, such as a webhook address in a service hook. [Where service hooks are saved](src:scopes.org.backup_org)
+- Secrets in Git history, attachments, package files, logs, descriptions and comments. [Where Git is copied](src:azcli.git_clone) · [Where files are downloaded](src:azcli.download_binary)
+- Access list `token` fields. They name the protected object and are not secrets. [Code](src:scopes.permissions.backup_permissions)
+
+## Files
+
+- JSON folders are set to `0700` (your user only) on Linux and macOS. Parent folders you own are changed too. [Code](src:writers._secure_mkdir)
+- Names from Azure DevOps are cleaned so they cannot write outside the backup folder. [Code](src:paths.safe_name)
+- An `output_dir` that contains `..` is refused. [Code](src:config.BackupConfig.validate)
+- An archive's file list is read back before the original folder is deleted. [Code](src:compress.compress_directory)
+
+## Changes to your computer
+
+- Azure CLI's default organisation and project are changed, and stay changed. [Code](src:azcli.configure_defaults)
+- The newest Azure DevOps extension is installed if it is missing. [Code](src:azcli.ensure_devops_extension)

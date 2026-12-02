@@ -102,5 +102,8 @@ class BackupPaths:
     def manifest_file(self) -> Path:
         return self.indexes_dir / "manifest.json"
 
+    def log_file(self) -> Path:
+        return self.indexes_dir / "log.jsonl"
+
     def errors_file(self) -> Path:
         return self.indexes_dir / "errors.jsonl"

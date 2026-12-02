@@ -1,4 +1,4 @@
-# Azure DevOps Backup Utility – example configuration
+# ADO Backup Utility – example configuration
 #
 # Usage: python src/cli.py --config examples/config.yaml
 

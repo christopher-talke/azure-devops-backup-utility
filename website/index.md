@@ -2,8 +2,8 @@
 layout: home
 
 hero:
-  name: "Azure DevOps"
-  text: "Backup Utility (Beta)"
+  name: "ADO Backup Utility"
+  text: "Backups for Azure DevOps"
   tagline: Back up Azure DevOps repositories, work items, pipelines, wikis and more to storage you control. Open source and in early access.
   actions:
     - theme: brand
@@ -19,16 +19,28 @@ hero:
 features:
   - title: Wide coverage
     details: Repositories, pull requests, work items, pipelines, artifacts, wikis, test plans, dashboards, users and permissions.
+    link: /reference/claims#coverage
+    linkText: See the code
   - title: Full Git copies
     details: Mirror clones with every branch, tag and commit, plus Git LFS. Restores into an empty repository.
+    link: /reference/claims#git-copies
+    linkText: See the code
   - title: Built for schedules
     details: Samples for Azure Pipelines and GitHub Actions, with Azure Blob Storage and AWS S3.
+    link: /reference/claims#schedules
+    linkText: See the code
   - title: Handles problems
     details: Retries busy servers, reads every page of results, and records failed requests with a clear exit code.
+    link: /reference/claims#retries
+    linkText: See the code
   - title: Secrets and checks
     details: Blanks out known secret fields, adds SHA-256 checksums, and can compare random samples with Azure DevOps.
+    link: /reference/claims#secret-names
+    linkText: See the code
   - title: Dashboard and alerts
     details: See backup health, errors and changes. Get alerts by email, Teams or webhook.
+    link: /reference/claims#dashboard
+    linkText: See the code
 ---
 
 <!--@include: ./parts/beta.md-->
@@ -183,7 +195,7 @@ table th:nth-child(1) {
 | Saved queries | <span class="pill-built">Included</span> | Every folder level |
 | Board column/swimlane config | <span class="pill-built">Included</span> | Board definitions, columns, and rows |
 | Team settings & iterations | <span class="pill-built">Included</span> | Via `work/teamsettings` and `work/iterations` |
-| Iteration & area paths | <span class="pill-built">Included</span> | Full hierarchy with depth 10 |
+| Iteration & area paths | <span class="pill-built">Included</span> | Up to 20 levels |
 
 ### Pipelines
 
@@ -228,6 +240,8 @@ table th:nth-child(1) {
 | Test plans | <span class="pill-built">Included</span> | Via `testplan/plans` |
 | Test suites | <span class="pill-built">Included</span> | Per plan. Test results are not saved |
 
+Every request is [linked to its source code](/reference/components).
+
 **Not included:** secret values, secure file contents, test results, build output and disabled repositories. See [the full list](/reference/components#not-backed-up).
 
 </div>
@@ -253,7 +267,7 @@ PYTHONPATH=src python src/cli.py \
 <p class="section-subtitle">Optional web page and alerts. Shown with sample data</p>
 
 <div class="dashboard-screenshot">
-  <img src="./public/images/dashboard-preview.png" alt="ADO Backup Dashboard showing backup history, errors, and verification results">
+  <img src="./public/images/dashboard-preview.png" alt="ADO Backup Utility dashboard showing backup history, errors, and verification results">
 </div>
 
 <h2 class="section-title">FAQ</h2>

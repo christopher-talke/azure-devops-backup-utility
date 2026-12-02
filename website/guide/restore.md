@@ -11,9 +11,9 @@ PYTHONPATH=src python src/restore.py BACKUP/projects/Proj/git/repo https://dev.a
 PYTHONPATH=src python src/restore.py BACKUP/projects/Proj/git/repo https://dev.azure.com/org/Proj/_git/new --apply
 ```
 
-- The source can be a mirror folder, or its `.tar.gz` from `--compress repos`.
-- A target that already has branches or tags is refused.
-- Branches, tags and LFS files are restored, then branches and tags are compared with the backup.
-- Set `AZURE_DEVOPS_EXT_PAT` to a token with Code write access.
+- The source can be a mirror folder, or its `.tar.gz` from `--compress repos`. [Code](src:restore._unpack)
+- A target that already has branches or tags is refused. [Code](src:restore.restore)
+- Branches, tags and LFS files are restored, then branches and tags are compared with the backup. [Code](src:restore.restore)
+- Set `AZURE_DEVOPS_EXT_PAT` to a token with Code write access. [Code](src:restore.main)
 
 Everything else is saved as JSON and must be rebuilt by hand. Do not count on secrets being in the backup, so keep those somewhere else.

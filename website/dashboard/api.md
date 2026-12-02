@@ -12,6 +12,7 @@ Every address needs a signed-in user. All are read-only, except the test alert.
 | GET | `/api/backups/{run}/errors` | Errors, and repeated errors grouped | `q`, `category`, `limit`, `offset` |
 | GET | `/api/backups/{run}/inventory` | Saved items | `q`, `category`, `limit`, `offset` |
 | GET | `/api/backups/{run}/verification` | Check results. `exists` is false if none were run | `q`, `status`, `limit`, `offset` |
+| GET | `/api/backups/{run}/log` | The full log. `exists` is false if there is none, `cut` is true if only the newest part is shown | `q`, `level`, `limit`, `offset`, `download=1` |
 | GET | `/api/backups/{run}/changes` | Differences from the previous backup | |
 | POST | `/api/alerts/test` | Sends a test alert. Needs header `X-Requested-With: ado-backup-dashboard` | |
 

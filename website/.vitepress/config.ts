@@ -1,24 +1,43 @@
+import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vitepress'
 
+// Made by tools/transparency.py. [Code](src:redact.redact) becomes a link to that exact line.
+const sourceLinks: Record<string, string> = JSON.parse(
+  readFileSync(new URL('../parts/generated/links.json', import.meta.url), 'utf8'))
+
 export default defineConfig({
-  title: 'Azure DevOps Backup Utility (Beta)',
+  title: 'ADO Backup Utility',
   description: 'Open source Azure DevOps backup to storage you control. Early access beta.',
   base: '/azure-devops-backup-utility/',
   lastUpdated: true,
   cleanUrls: true,
+
+  markdown: {
+    config(md) {
+      const normalize = md.normalizeLink
+      md.normalizeLink = (url) => {
+        if (!url.startsWith('src:')) return normalize(url)
+        const link = sourceLinks[url.slice(4)]
+        if (!link) throw new Error(`No such code: ${url}`)
+        return link
+      }
+    },
+  },
   srcExclude: ['README.md', 'parts/**'],
 
   head: [
-    ['meta', { property: 'og:title', content: 'Azure DevOps Backup Utility (Beta)' }],
+    ['meta', { property: 'og:title', content: 'ADO Backup Utility' }],
     ['meta', { property: 'og:description', content: 'Open source Azure DevOps backup to storage you control. Early access beta.' }],
     ['meta', { property: 'og:type', content: 'website' }],
   ],
 
   themeConfig: {
-    siteTitle: 'ADO Backup (Beta)',
+    siteTitle: 'ADO Backup Utility',
+    logo: { light: '/logo.svg', dark: '/logo-dark.svg', alt: '' },
     nav: [
       { text: 'Guide', link: '/guide/' },
       { text: 'Reference', link: '/reference/components' },
+      { text: 'Transparency', link: '/reference/transparency' },
       { text: 'Dashboard', link: '/dashboard/' },
       { text: 'Demo', link: '/demo' },
       { text: 'Help Test', link: '/guide/testing' },
@@ -41,6 +60,14 @@ export default defineConfig({
         },
       ],
       '/reference/': [
+        {
+          text: 'Transparency',
+          items: [
+            { text: 'Check for Yourself', link: '/reference/transparency' },
+            { text: 'Dependencies', link: '/reference/dependencies' },
+            { text: 'Claims and Proof', link: '/reference/claims' },
+          ],
+        },
         {
           text: 'Reference',
           items: [
@@ -74,7 +101,7 @@ export default defineConfig({
     },
 
     footer: {
-      message: 'Open source early access beta. Provided as is, without support. MIT License.',
+      message: 'Open source early access beta. Provided as is, without support. MIT License. Not made, endorsed or supported by Microsoft.',
       copyright: 'Copyright Christopher Talke',
     },
 

@@ -10,7 +10,7 @@
 #        AZURE_STORAGE_KEY         – storage account access key
 #                                    (or use OIDC / federated credentials instead)
 
-name: ADO Backup → Azure Blob
+name: ADO Backup Utility → Azure Blob
 
 on:
   workflow_dispatch:
@@ -35,7 +35,7 @@ jobs:
         # azure-cli is pre-installed on github-hosted ubuntu-latest runners
         run: az extension add -n azure-devops -y
 
-      - name: Run ADO Backup
+      - name: Run ADO Backup Utility
         env:
           AZURE_DEVOPS_EXT_PAT: ${{ secrets.ADO_PAT }}
           AZURE_DEVOPS_ORG_URL: ${{ secrets.ADO_ORG_URL }}

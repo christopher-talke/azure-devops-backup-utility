@@ -1,4 +1,4 @@
-# CLAUDE.md - Azure DevOps Backup Utility
+# CLAUDE.md - ADO Backup Utility
 
 ## Project overview
 
@@ -23,6 +23,7 @@ src/
   compress.py     # tar.gz compression: repos / project / all modes
   export.py       # Exporter: fetch, redact, save and record; used by every scope
   restore.py      # ado-restore: push a mirror into an EMPTY repo (dry run by default)
+  runlog.py       # Saves the full log in _indexes/log.jsonl; removes known secrets
   inventory.py    # Inventory class: tracks entities, errors, writes manifest + JSONL errors
   verify.py       # verify_backup(): samples backed-up items and checks against live ADO
   scopes/
@@ -229,6 +230,9 @@ drydock --audit <absolute path to this repo>
 - `dashboard/api/health.py` decides status and has no network code. `alerts.py` sends messages.
 - Never show a failed load as "nothing found". Storage errors return 502.
 - Put data on the page as text (`el()` in `app.js`), never as HTML. Security headers block inline script and style.
+- Check every address part with `valid_id()` and `fullmatch`, and only read backups that `_find()` returns.
+- Follow Azure DevOps layout and colours, but never use Microsoft logos, icons or files. Keep the "not made by Microsoft" notice in both HTML files.
+- The product name is always "ADO Backup Utility".
 - `demo.html` uses the real `app.js` with `demo-data.js`. Keep the fake answers in step with the API.
 - Alerts have not been sent through real email, Teams or Azure yet.
 

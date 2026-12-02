@@ -1,7 +1,8 @@
-/* Backup dashboard. Plain JavaScript, no dependencies. */
+/* ADO Backup Utility dashboard. Plain JavaScript, no dependencies. */
 (function () {
   "use strict";
 
+  var BRAND = "ADO Backup Utility";
   var main = document.getElementById("main");
   var live = document.getElementById("live");
   var view = 0;        // goes up on every page change, so late answers are ignored
@@ -56,8 +57,24 @@
     var n = hours < 48 ? Math.floor(hours) : Math.floor(hours / 24);
     return n < 1 ? "less than an hour ago" : plural(n, hours < 48 ? "hour" : "day") + " ago";
   }
-  var LABEL = { healthy: "✓ Healthy", warning: "⚠ Warning", failed: "✕ Failed" };
-  function pill(s) { return el("span", { "class": "pill " + s }, LABEL[s] || s); }
+  var LABEL = { healthy: "Healthy", warning: "Warning", failed: "Failed" };
+  var SHAPE = { healthy: "M4.5 8.2l2.4 2.4 4.6-4.8", warning: "M8 4.2v4.6M8 11.6v.1", failed: "M5.4 5.4l5.2 5.2M10.6 5.4l-5.2 5.2", none: "M5 8h6" };
+  var NS = "http://www.w3.org/2000/svg";
+  function svg(tag, a) { var n = document.createElementNS(NS, tag); Object.keys(a).forEach(function (k) { n.setAttribute(k, a[k]); }); return n; }
+  function pill(s, text) {
+    var kind = SHAPE[s] ? s : "none", icon = svg("svg", { "class": "dot " + kind, viewBox: "0 0 16 16", "aria-hidden": "true" });
+    icon.append(svg("circle", { cx: 8, cy: 8, r: 8 }), svg("path", { d: SHAPE[kind] }));
+    return el("span", { "class": "status" }, icon, text || LABEL[s] || s);
+  }
+  function name(part) { try { return decodeURIComponent(part); } catch (e) { return part; } }
+  // Where you are: the line at the top, and the marked page on the left.
+  function place(page) {
+    var crumbs = document.getElementById("crumbs");
+    put(crumbs, Array.prototype.slice.call(arguments, 1));
+    document.querySelectorAll("#side a").forEach(function (a) {
+      if (a.getAttribute("href") === page) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    });
+  }
   function runPath(r) { return [r.host, r.org, r.timestamp].map(encodeURIComponent).join("/"); }
   function runLink(r, text) { return el("a", { href: "#/run/" + runPath(r) }, text || date(stampDate(r.timestamp))); }
   function list(items) { return items && items.length ? el("ul", {}, items.map(function (t) { return el("li", {}, t); })) : null; }
@@ -110,7 +127,7 @@
         if (p.offset && p.offset >= d.total) { p.offset = 0; return again(); }
         if (opts.top) put(top, opts.top(d));
         var end = Math.min(p.offset + p.limit, d.total);
-        put(body, d.total ? opts.draw(d) : el("p", {}, p.q || p.category || p.status || p.org ? "Nothing matches." : opts.empty),
+        put(body, d.total ? opts.draw(d) : el("p", {}, p.q || p.category || p.status || p.org || p.level ? "Nothing matches." : opts.empty),
           d.total > p.limit && el("p", { "class": "tools" },
             el("button", { disabled: p.offset ? null : "", onclick: function () { p.offset -= p.limit; again(); } }, "Previous"),
             el("span", {}, num(p.offset + 1) + "–" + num(end) + " of " + num(d.total)),
@@ -125,7 +142,7 @@
         var values = f.values || d[f.from] || [];
         if (values.length < 2) return;
         tools.append(el("select", { "aria-label": f.label, onchange: function () { p[f.key] = this.value; again(true); } },
-          el("option", { value: "" }, f.label), values.map(function (v) { return el("option", { value: v }, v); })));
+          el("option", { value: "" }, f.label), values.map(function (v) { return el("option", { value: v }, f.names ? f.names[v] : v); })));
       });
     }
     if (opts.limit) p.limit = opts.limit;
@@ -135,13 +152,12 @@
   // ---- home -------------------------------------------------------------
 
   function chart(runs) {
-    var NS = "http://www.w3.org/2000/svg", tip = el("p", { id: "tip", "class": "muted" }, "Point at a bar to see details.");
-    function svg(tag, a) { var n = document.createElementNS(NS, tag); Object.keys(a).forEach(function (k) { n.setAttribute(k, a[k]); }); return n; }
-    var W = 720, H = 120, most = Math.max.apply(null, runs.map(function (r) { return r.items; })) || 1;
-    var step = Math.min(W / runs.length, 60), root = svg("svg", { "class": "chart", viewBox: "0 0 " + W + " " + (H + 4), preserveAspectRatio: "xMinYMid meet", role: "group", "aria-label": "Items saved in each backup, oldest first" });
+    var tip = el("p", { id: "tip", "class": "muted" }, "Point at a bar to see details.");
+    var W = 1000, H = 130, most = Math.max.apply(null, runs.map(function (r) { return r.items; })) || 1;
+    var step = W / runs.length, root = svg("svg", { "class": "chart", viewBox: "0 0 " + W + " " + (H + 4), preserveAspectRatio: "xMinYMid meet", role: "group", "aria-label": "Items saved in each backup, oldest first" });
     root.append(svg("line", { x1: 0, x2: W, y1: H, y2: H }));
     runs.forEach(function (r, i) {
-      var h = r.items ? Math.max(3, r.items / most * (H - 8)) : 0, w = Math.min(24, step - 2), x = i * step + (step - w) / 2, c = Math.min(4, h, w / 2);
+      var h = r.items ? Math.max(3, r.items / most * (H - 8)) : 0, w = Math.min(24, step - 2), x = i * step + (step - w) / 2, c = Math.min(2, h, w / 2);
       var text = date(stampDate(r.timestamp)) + ": " + plural(r.items, "item") + ", " + plural(r.errors, "error") + ", " + LABEL[r.health.status];
       var a = svg("a", { href: "#/run/" + runPath(r), "aria-label": text });
       a.append(svg("rect", { "class": "hit", x: i * step, y: 0, width: step, height: H }));
@@ -154,35 +170,57 @@
   }
 
   function home() {
-    document.title = "Backup dashboard";
+    document.title = BRAND;
+    place("#/", el("span", {}, "Overview"));
     var over = el("div"), hist = el("div"), trend = el("div");
-    put(main, over, trend, el("h2", {}, "Backup history"), hist);
+    put(main, over, trend, hist);
     load(over, "the backup status", api("overview"), function (d) {
-      document.getElementById("updated").textContent = "Checked " + date(d.generated_at);
+      checked(d);
       var orgs = d.organisations, bad = orgs.filter(function (o) { return o.status === "failed"; }).length;
       var warn = orgs.filter(function (o) { return o.status === "warning"; }).length;
       var title = !orgs.length ? "No backups found" : bad ? "Your backups need fixing" : warn ? "Your backups need a look" : "Your backups are healthy";
       put(over, el("h1", {}, title),
         !orgs.length && el("p", {}, "Nothing was found in storage. Check the container name and that uploads are working."),
-        orgs.map(orgCard), alertCard(d));
-      var paths = orgs.map(function (o) { return o.host + "/" + o.org; });
-      if (paths.length === 1) load(trend, "the trend", api("backups", { limit: 30 }), function (b) {
-        put(trend, b.rows.length > 1 && [el("h2", {}, "Items saved in each backup"), chart(b.rows.slice().reverse())]);
+        orgs.map(orgCard), !d.alerts.length || d.alert_problems.length ? alertCard(d) : null);
+      load(hist, "recent backups", api("backups", { limit: 5 }), function (b) {
+        put(hist, b.total > 0 && [el("h2", {}, "Recent backups"), runTable(b.rows), el("a", { href: "#/backups" }, "View all backups")]);
       });
-      pager(hist, "the backup history", "backups", {
-        limit: 25, empty: "No backups yet.",
-        filters: [{ key: "status", label: "Any status", values: ["healthy", "warning", "failed"] }, { key: "org", label: "All organisations", values: paths }],
-        draw: function (b) {
-          return table(["Backup", "Organisation", "Status", "#Items", "#Errors", "#Size", "#Time taken"], b.rows.map(function (r) {
-            return [runLink(r), r.org, pill(r.health.status), num(r.items), num(r.errors), size(r.data_bytes), took(r.duration_seconds)];
-          }));
-        }
+      if (orgs.length === 1) load(trend, "the trend", api("backups", { limit: 30 }), function (b) {
+        put(trend, b.rows.length > 1 && [el("h2", {}, "Items saved in each backup"), chart(b.rows.slice().reverse())]);
       });
     });
   }
+  function checked(d) { document.getElementById("updated").textContent = "Checked " + date(d.generated_at); }
+  function runTable(rows) {
+    return table(["Status", "Backup", "Organisation", "#Items", "#Errors", "#Size", "#Time taken"], rows.map(function (r) {
+      return [pill(r.health.status), runLink(r), r.org, num(r.items), num(r.errors), size(r.data_bytes), took(r.duration_seconds)];
+    }));
+  }
+  function backups() {
+    document.title = "Backups - " + BRAND;
+    place("#/backups", el("span", {}, "Backups"));
+    var hist = el("div");
+    put(main, el("h1", {}, "Backups"), hist);
+    load(hist, "the backup history", api("overview"), function (d) {
+      checked(d);
+      pager(hist, "the backup history", "backups", {
+        limit: 25, empty: "No backups yet.",
+        filters: [{ key: "status", label: "Any status", values: ["healthy", "warning", "failed"] },
+          { key: "org", label: "All organisations", values: d.organisations.map(function (o) { return o.host + "/" + o.org; }) }],
+        draw: function (b) { return runTable(b.rows); }
+      });
+    });
+  }
+  function alerts() {
+    document.title = "Alerts - " + BRAND;
+    place("#/alerts", el("span", {}, "Alerts"));
+    var box = el("div");
+    put(main, el("h1", {}, "Alerts"), box);
+    load(box, "the alert settings", api("overview"), function (d) { checked(d); put(box, alertCard(d)); });
+  }
   function orgCard(o) {
-    return el("section", { "class": "card " + o.status },
-      el("h2", {}, o.org, " ", pill(o.status)),
+    return el("section", { "class": "card" },
+      el("div", { "class": "head" }, el("h2", {}, o.org), pill(o.status)),
       list(o.reasons) || el("p", {}, "Nothing to fix."),
       el("p", {}, "Latest: ", runLink(o.latest),
         o.last_good && o.last_good.timestamp !== o.latest.timestamp && [". Last usable: ", runLink(o.last_good)],
@@ -192,10 +230,10 @@
   function alertCard(d) {
     var out = el("div", { role: "status" });
     var names = d.alerts.map(function (a) { return { email: "email", teams: "Teams", webhook: "webhook" }[a]; });
-    return el("section", { "class": "card" }, el("h3", {}, "Alerts"),
-      el("p", {}, names.length ? "Sent by " + names.join(", ") + "." : "Alerts are off. Nobody will be told if a backup fails."),
+    return el("section", { "class": "card" }, el("h3", {}, names.length ? "Alerts are on" : "Alerts are off"),
+      el("p", {}, names.length ? "Sent by " + names.join(", ") + "." : "Nobody will be told if a backup fails."),
       list(d.alert_problems),
-      names.length > 0 && el("button", { onclick: function () {
+      names.length > 0 && el("button", { "class": "primary", onclick: function () {
         var b = this; b.disabled = true; put(out, "Sending…");
         api("alerts/test", {}, { method: "POST", headers: { "X-Requested-With": "ado-backup-dashboard" } }).then(function (r) {
           put(out, list(Object.keys(r.results).map(function (c) { return c + ": " + (r.results[c] || "sent"); })));
@@ -205,29 +243,30 @@
 
   // ---- one backup -------------------------------------------------------
 
-  var TABS = [["", "Summary"], ["errors", "Errors"], ["changes", "Changes"], ["inventory", "Saved items"], ["verification", "Checks"]];
+  var TABS = [["", "Summary"], ["errors", "Errors"], ["log", "Log"], ["changes", "Changes"], ["inventory", "Saved items"], ["verification", "Checks"]];
 
   function run(path, tab) {
     var head = el("div"), body = el("div");
-    put(main, el("p", {}, el("a", { href: "#/" }, "← All backups")), head);
+    place("#/backups", el("a", { href: "#/backups" }, "Backups"), el("span", {}, name(path.split("/")[1])));
+    put(main, head);
     load(head, "this backup", api("backups/" + path), function (r) {
-      document.title = r.org + " " + date(stampDate(r.timestamp));
+      document.title = r.org + " " + date(stampDate(r.timestamp)) + " - " + BRAND;
       put(head, el("h1", {}, date(stampDate(r.timestamp)), " ", pill(r.health.status)),
         el("p", { "class": "muted" }, r.org + " · " + r.host + " · " + r.timestamp),
-        el("nav", { "aria-label": "Backup details" }, TABS.map(function (t) {
+        el("nav", { "class": "tabs", "aria-label": "Backup details" }, TABS.map(function (t) {
           return el("a", { href: "#/run/" + path + (t[0] ? "/" + t[0] : ""), "aria-current": t[0] === tab ? "page" : null },
-            t[1] + (t[0] === "errors" && r.errors ? " (" + num(r.errors) + ")" : ""));
+            t[1], t[0] === "errors" && r.errors > 0 && el("span", { "class": "count" }, num(r.errors)));
         })), body);
       if (!tab) summary(body, r);
-      else if (!r.manifest) put(body, el("p", {}, "This backup has no readable summary, so there are no details to show."));
-      else ({ errors: errors, changes: changes, inventory: inventory, verification: checks })[tab](body, path);
+      else if (!r.manifest && tab !== "log" && tab !== "errors") put(body, el("p", {}, "This backup has no readable summary, so there are no details to show."));
+      else ({ errors: errors, log: log, changes: changes, inventory: inventory, verification: checks })[tab](body, path);
     });
   }
 
   function summary(box, r) {
     var m = r.manifest || {}, v = r.verification && r.verification.summary;
     function tile(k, val) { return el("div", { "class": "tile" }, el("span", {}, k), el("b", {}, val)); }
-    put(box, el("div", { "class": "card " + r.health.status },
+    put(box, el("div", { "class": "card" },
         list(r.health.reasons) || el("p", {}, "Nothing to fix."), list(r.health.notes)),
       el("div", { "class": "tiles" }, tile("Items saved", num(r.items)), tile("Errors", num(r.errors)),
         tile("Backup size", r.data_files ? size(r.data_bytes) : "No files"), tile("Time taken", took(r.duration_seconds)),
@@ -243,11 +282,11 @@
     return [el("h2", {}, "Each project"), Object.keys(groups).sort().map(function (key) {
       var g = groups[key], errs = g.reduce(function (a, r) { return a + r.errors; }, 0);
       var gone = key !== " " && !g.some(function (r) { return r.items; });
-      return el("details", { "class": "card " + (errs || gone ? "warning" : "healthy"), open: errs || gone ? "" : null },
+      return el("details", { "class": "card", open: errs || gone ? "" : null },
         el("summary", {}, el("strong", {}, key === " " ? "Whole organisation" : key.slice(1)), " ",
-          gone ? "nothing saved" : errs ? plural(errs, "error") : "no errors"),
+          pill(errs || gone ? "warning" : "healthy", gone ? "nothing saved" : errs ? plural(errs, "error") : "no errors")),
         g.length > 0 && table(["Data", "Result", "#Saved", "#Errors"], g.map(function (r) {
-          return [r.category.replace(/_/g, " "), r.errors ? (r.items ? "⚠ Partly saved" : "✕ Not saved") : "✓ OK", num(r.items), num(r.errors)];
+          return [r.category.replace(/_/g, " "), r.errors ? (r.items ? pill("warning", "Partly saved") : pill("failed", "Not saved")) : pill("healthy", "Saved"), num(r.items), num(r.errors)];
         })));
     })];
   }
@@ -264,6 +303,27 @@
       },
       draw: function (d) {
         return table(["Data", "Name", "Error", "Time"], d.rows.map(function (e) { return [e.category, e.name, e.error, date(e.timestamp)]; }));
+      }
+    });
+  }
+  var LEVELS = { DEBUG: "Detail", INFO: "Info", WARNING: "Warning", ERROR: "Error", CRITICAL: "Error" };
+  function log(box, path) {
+    pager(box, "the log", "backups/" + path + "/log", {
+      search: true, limit: 200, empty: "This backup has no saved log. Backups made before this feature was added do not have one.",
+      filters: [{ key: "level", label: "Everything", values: ["INFO", "WARNING", "ERROR"],
+        names: { INFO: "Hide detail", WARNING: "Warnings and errors", ERROR: "Errors only" } }],
+      top: function (d) {
+        return d.exists && el("p", { "class": "tools" },
+          el("span", { "class": "muted" }, d.cut ? "This log is very long, so only the newest part is shown. The full log is in the backup." : "Oldest first. Known secrets are removed."),
+          el("a", { href: "/api/backups/" + path + "/log?download=1", download: "" }, "Download log"));
+      },
+      draw: function (d) {
+        return el("div", { "class": "log", role: "log", "aria-live": "off", tabindex: "0" }, d.rows.map(function (r) {
+          var t = r.timestamp ? new Date(r.timestamp) : null;
+          return el("div", { "class": "line " + String(r.level).toLowerCase() },
+            el("time", { title: r.timestamp }, t && !isNaN(t) ? t.toLocaleTimeString(undefined, { hour12: false }) : ""),
+            el("b", {}, LEVELS[r.level] || r.level), el("span", {}, r.source ? r.source + ": " : "", r.message));
+        }));
       }
     });
   }
@@ -290,7 +350,7 @@
       draw: function (d) {
         return table(["Result", "Project", "Data", "Item", "Note"], d.rows.map(function (r) {
           var kind = { pass: "healthy", fail: "failed", error: "warning" }[r.status] || "none";
-          return [el("span", { "class": "pill " + kind }, r.status), r.project, r.category, r.item, r.note];
+          return [pill(kind, { pass: "Passed", fail: "Failed", error: "Could not run", skip: "Skipped" }[r.status] || r.status), r.project, r.category, r.item, r.note];
         }));
       }
     });
@@ -311,13 +371,27 @@
 
   // ---- addresses --------------------------------------------------------
 
+  // The page address can be typed by anyone, so it must not lead to another request.
+  function backupPath(parts) {
+    var names = parts.map(name);
+    if (names.length !== 3 || !/^\d{8}T\d{6}Z$/.test(names[2])) return "";
+    if (names.slice(0, 2).some(function (n) { return !/^[\p{L}\p{N}_.-]+$/u.test(n) || n === "." || n.includes(".."); })) return "";
+    return names.map(encodeURIComponent).join("/");
+  }
+
   function route() {
     view++;
     var parts = location.hash.replace(/^#\/?/, "").split("/");
-    if (parts[0] === "run" && parts.length >= 4) {
+    var path = parts[0] === "run" && backupPath(parts.slice(1, 4));
+    if (parts[0] === "run" && !path) {
+      place("#/backups", el("a", { href: "#/backups" }, "Backups"));
+      put(main, el("h1", {}, "Backup not found"), el("p", {}, "This address is not a backup. Choose one from the list."));
+    } else if (path) {
       var tab = parts[4] || "";
-      run(parts.slice(1, 4).join("/"), TABS.some(function (t) { return t[0] === tab; }) ? tab : "");
-    } else home();
+      run(path, TABS.some(function (t) { return t[0] === tab; }) ? tab : "");
+    } else if (parts[0] === "backups") backups();
+    else if (parts[0] === "alerts") alerts();
+    else home();
   }
   window.addEventListener("hashchange", function () { fresh = false; route(); main.focus({ preventScroll: true }); window.scrollTo(0, 0); });
   document.getElementById("refresh").addEventListener("click", function () { fresh = true; route(); fresh = false; });
