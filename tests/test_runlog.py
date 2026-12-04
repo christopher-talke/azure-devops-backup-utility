@@ -98,6 +98,23 @@ class TestSavedLog(unittest.TestCase):
                 self.assertNotIn("sekret-pat", text)
 
     def test_dry_run_saves_nothing(self):
-        with tempfile.TemporaryDirectory() as tmp, patch("orchestrator.signal.signal"):
-            orchestrator.run_backup(config.BackupConfig(org_url="https://dev.azure.com/o", output_dir=tmp, dry_run=True))
-            self.assertEqual(list(Path(tmp).rglob("log.jsonl")), [])
+        with tempfile.TemporaryDirectory() as tmp, patch("orchestrator.signal.signal"), \
+                patch("orchestrator.shutil.which", return_value="/usr/bin/az"):
+            code = orchestrator.run_backup(config.BackupConfig(org_url="https://dev.azure.com/o", output_dir=tmp, dry_run=True))
+            self.assertEqual(code, 0)
+            self.assertEqual([p for p in Path(tmp).rglob("*") if p.is_file()], [])
+
+    def test_dry_run_fails_without_az(self):
+        with tempfile.TemporaryDirectory() as tmp, patch("orchestrator.signal.signal"), \
+                patch("orchestrator.shutil.which", return_value=None):
+            code = orchestrator.run_backup(config.BackupConfig(org_url="https://dev.azure.com/o", output_dir=tmp, dry_run=True))
+            self.assertEqual(code, 1)
+
+
+class TestLogTimes(unittest.TestCase):
+    def test_log_times_are_utc(self):
+        import logging
+        import cli
+        record = logging.LogRecord("x", logging.INFO, __file__, 1, "m", None, None)
+        record.created = 0.0  # 1970-01-01T00:00:00Z in every time zone
+        self.assertTrue(cli._log_formatter().format(record).startswith("1970-01-01T00:00:00Z"))

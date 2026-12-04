@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import sys
+import time
 from pathlib import Path
 
 from config import ALL_COMPONENTS, build_config
@@ -34,18 +35,25 @@ def _build_parser():
     return parser
 
 
+def _log_formatter() -> logging.Formatter:
+    """Log times end in "Z", so they are written in UTC, not local time."""
+    formatter = logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s", "%Y-%m-%dT%H:%M:%SZ")
+    formatter.converter = time.gmtime
+    return formatter
+
+
+def _setup_logging(level: int) -> None:
+    handler = logging.StreamHandler(sys.stderr)
+    handler.setFormatter(_log_formatter())
+    logging.basicConfig(level=level, handlers=[handler])
+
+
 def main(argv: list[str] | None = None) -> int:
     """Entry point."""
     parser = _build_parser()
     args = parser.parse_args(argv)
 
-    level = logging.DEBUG if args.verbose else logging.INFO
-    logging.basicConfig(
-        level=level,
-        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-        datefmt="%Y-%m-%dT%H:%M:%SZ",
-        stream=sys.stderr,
-    )
+    _setup_logging(logging.DEBUG if args.verbose else logging.INFO)
 
     yaml_path = Path(args.config) if args.config else None
     cfg = build_config(args, yaml_path)
