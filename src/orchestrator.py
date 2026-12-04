@@ -301,7 +301,10 @@ def _run(cfg: BackupConfig, bp: BackupPaths, timestamp: str) -> int:
     logger.info("Backup complete: %d entities, %d errors", len(inv.entries), len(inv.errors))
     if inv.errors:
         logger.warning("Errors occurred – see %s", bp.errors_file())
-    logger.info("Output: %s", bp.base)
+    if cfg.dry_run:
+        logger.info("Dry run: nothing written (a real run writes to %s)", bp.base)
+    else:
+        logger.info("Output: %s", bp.base)
 
     if _shutdown.is_set():
         return 130

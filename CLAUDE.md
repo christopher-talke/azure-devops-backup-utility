@@ -130,8 +130,8 @@ ado-backup/
 - **Incremental backup.** Pass `--since YYYY-MM-DD` to filter work items, pipelines,
   and pull requests by changed date. Git, artifacts and wikis ignore it. Every
   run writes a new timestamped folder, so Git repos are always cloned in full.
-- **Exit codes.** `0` = success, `1` = any recorded error, missing project or failed
-  compression, `2` = bad config or verification failure, `130` = interrupted.
+- **Exit codes.** `0` = success, `1` = any recorded error, missing project, failed
+  compression or no Azure CLI (dry runs too), `2` = bad config or verification failure, `130` = interrupted.
 
 ## Components (--include / --exclude)
 
@@ -170,8 +170,11 @@ to `_indexes/verification_report.json`. Exit code is `2` on any failure.
 
 ## Testing conventions
 
-- Tests live in `tests/`; `pytest` discovers them automatically.
-- `src/` is on `sys.path` via `pyproject.toml` `[tool.pytest.ini_options] pythonpath`.
+- Tests live in `tests/`; `pytest` discovers them automatically. CI runs
+  `PYTHONPATH=src python -m unittest discover -s tests`; keep both working.
+- `src/` and `tests/` are on `sys.path` via `pyproject.toml` `[tool.pytest.ini_options] pythonpath`,
+  because some test files import others by bare name.
+- `--dry-run` writes no files at all, not even `_indexes/`.
 - All tests are unit tests; they mock `subprocess.run` or higher-level `azcli.*` functions. No real `az` binary is required.
 - Common pattern: `unittest.mock.patch("azcli.az", return_value=[...])` or `patch("writers.write_json")`.
 

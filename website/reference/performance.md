@@ -34,6 +34,6 @@ Other entity types are always fetched in full regardless of the `--since` value.
 | Code | Meaning |
 |------|---------|
 | `0` | Success - backup completed without errors |
-| `1` | Backup errors - some entities could not be backed up (or `--fail-fast` triggered) |
+| `1` | Backup errors - some entities could not be backed up (or `--fail-fast` triggered), or the Azure CLI is missing. This also applies to `--dry-run` |
 | `2` | Bad configuration, or `--verify` found a problem |
 | `130` | Interrupted |
