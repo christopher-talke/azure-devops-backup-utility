@@ -22,7 +22,7 @@ Configuration is resolved in the following priority order (highest wins):
 | `--config` | none | Path to YAML configuration file |
 | `--fail-fast` | `false` | Abort on first error |
 | `--package-files` | `false` | Also download package files (can be very large) |
-| `--dry-run` | `false` | Preview without writing data |
+| `--dry-run` | `false` | Preview without writing any files. Still fails if the Azure CLI is missing |
 | `--verbose` | `false` | Enable debug logging |
 | `--verify` | `false` | After backup, verify a random sample of items against the live ADO instance |
 | `--verify-samples` | `3` | Number of items to sample per category during verification |

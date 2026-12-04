@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime
 import logging
 import os
+import shutil
 import signal
 import sys
 import threading
@@ -91,7 +92,12 @@ def _run(cfg: BackupConfig, bp: BackupPaths, timestamp: str) -> int:
         os.environ["AZURE_DEVOPS_EXT_PAT"] = cfg.pat
 
     # Ensure Azure DevOps extension
-    if not cfg.dry_run:
+    if cfg.dry_run:
+        # A dry run changes nothing, but it should still fail when a real run would.
+        if shutil.which("az") is None:
+            logger.error("Cannot proceed without Azure CLI: Azure CLI (az) is not installed or not on PATH")
+            return 1
+    else:
         try:
             azcli.ensure_devops_extension()
         except Exception as exc:
@@ -110,7 +116,7 @@ def _run(cfg: BackupConfig, bp: BackupPaths, timestamp: str) -> int:
             logger.error("Organisation backup failed: %s", exc)
             inv.add_error("org", "org", str(exc), pat=cfg.pat)
             if cfg.fail_fast:
-                _write_indexes(bp, inv, complete=False)
+                _write_indexes(cfg, bp, inv, complete=False)
                 return 1
 
     # Organisation-wide permissions and feeds. Project loops do not repeat these.
@@ -125,7 +131,7 @@ def _run(cfg: BackupConfig, bp: BackupPaths, timestamp: str) -> int:
                        timeout=cfg.timeout, package_files=cfg.package_files, fail_fast=cfg.fail_fast,
                        inv=inv, category="artifacts", name="organisation", pat=cfg.pat)
     except _FailFast:
-        _write_indexes(bp, inv, complete=False)
+        _write_indexes(cfg, bp, inv, complete=False)
         return 1
 
     # Enumerate projects
@@ -153,7 +159,7 @@ def _run(cfg: BackupConfig, bp: BackupPaths, timestamp: str) -> int:
             logger.error("Failed to list projects: %s", exc)
             inv.add_error("projects", "list", str(exc), pat=cfg.pat)
             if cfg.fail_fast:
-                _write_indexes(bp, inv, complete=False)
+                _write_indexes(cfg, bp, inv, complete=False)
                 return 1
 
     inv.projects = [p.get("name", "unknown") for p in project_list]
@@ -163,7 +169,7 @@ def _run(cfg: BackupConfig, bp: BackupPaths, timestamp: str) -> int:
         for proj in project_list:
             if _shutdown.is_set():
                 logger.warning("Shutdown requested - writing partial indexes and exiting")
-                _write_indexes(bp, inv, complete=False)
+                _write_indexes(cfg, bp, inv, complete=False)
                 return 130
 
             pname = proj.get("name", "unknown")
@@ -257,10 +263,10 @@ def _run(cfg: BackupConfig, bp: BackupPaths, timestamp: str) -> int:
                     inv=inv, category="testplans", name=pname, pat=cfg.pat,
                 )
     except _FailFast:
-        _write_indexes(bp, inv, complete=False)
+        _write_indexes(cfg, bp, inv, complete=False)
         return 1
 
-    _write_indexes(bp, inv, complete=not _shutdown.is_set())
+    _write_indexes(cfg, bp, inv, complete=not _shutdown.is_set())
 
     # Verification (optional)
     verify_exit = 0
@@ -295,7 +301,10 @@ def _run(cfg: BackupConfig, bp: BackupPaths, timestamp: str) -> int:
     logger.info("Backup complete: %d entities, %d errors", len(inv.entries), len(inv.errors))
     if inv.errors:
         logger.warning("Errors occurred – see %s", bp.errors_file())
-    logger.info("Output: %s", bp.base)
+    if cfg.dry_run:
+        logger.info("Dry run: nothing written (a real run writes to %s)", bp.base)
+    else:
+        logger.info("Output: %s", bp.base)
 
     if _shutdown.is_set():
         return 130
@@ -320,8 +329,10 @@ def _safe_call(func: Any, *args: Any, fail_fast: bool = False, inv: Inventory | 
             raise _FailFast(str(exc)) from exc
 
 
-def _write_indexes(bp: BackupPaths, inv: Inventory, *, complete: bool) -> None:
-    """Write manifest, inventory, and errors files."""
+def _write_indexes(cfg: BackupConfig, bp: BackupPaths, inv: Inventory, *, complete: bool) -> None:
+    """Write manifest, inventory, and errors files. A dry run writes nothing."""
+    if cfg.dry_run:
+        return
     try:
         inv.write(bp.inventory_file(), bp.manifest_file(), bp.errors_file(), complete=complete)
     except Exception as exc:
