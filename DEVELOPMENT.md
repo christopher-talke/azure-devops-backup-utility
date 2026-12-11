@@ -133,7 +133,10 @@ All API calls go through exponential backoff retry (see `src/backoff.py`) and de
 ## Running Tests
 
 ```bash
-# Run all tests
+# Run all tests (this is what CI runs; no pytest needed)
+PYTHONPATH=src python -m unittest discover -s tests
+
+# Or with pytest
 python -m pytest tests/ -v
 
 # Run a specific test file
@@ -143,7 +146,7 @@ python -m pytest tests/test_redact.py -v
 python -m pytest tests/ --cov=src --cov-report=term-missing
 ```
 
-All tests use the `unittest` module. No external test dependencies are required beyond `pytest` as the test runner.
+All tests use the `unittest` module, so `pytest` is optional. The dashboard tests are skipped unless `pip install -r dashboard/requirements.txt` has been run, as CI does.
 
 All log output is directed to stderr, keeping stdout clean for programmatic consumption.
 
